@@ -106,7 +106,7 @@ export function App() {
   };
 
   // Le prove automatiche caricano documenti senza passare dal menu.
-  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null) };
+  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null) };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {

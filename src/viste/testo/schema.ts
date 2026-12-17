@@ -119,7 +119,25 @@ class VistaRiga implements NodeView {
     this.contentDOM.className = 'centro';
     corpo.append(this.contentDOM);
     this.dom.append(this.bandierina, this.margine, corpo, this.antSx, this.antDx);
+    // L'anteprima sta di lato, fuori dal flusso: la riga si allunga quanto lei, così con un
+    // paragrafo corto l'anteprima non finisce sopra quella della riga sotto.
+    this.osservatore = new ResizeObserver(() => this.riservaSpazio());
+    this.osservatore.observe(this.antSx);
+    this.osservatore.observe(this.antDx);
     this.disegna();
+  }
+
+  private osservatore: ResizeObserver;
+
+  private riservaSpazio() {
+    let h = 0;
+    for (const a of [this.antSx, this.antDx]) if (!a.hidden && getComputedStyle(a).position === 'absolute') h = Math.max(h, a.offsetHeight);
+    const v = h ? h + 'px' : '';
+    if (this.dom.style.minHeight !== v) this.dom.style.minHeight = v;
+  }
+
+  destroy() {
+    this.osservatore.disconnect();
   }
 
   update(node: PMNode) {
