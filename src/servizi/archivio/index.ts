@@ -1,0 +1,100 @@
+// Servizi · Archivio (solo disco locale, per la prova tecnica)
+// Apre e salva testo. Non legge il markdown: lo passa a chi lo chiede.
+// Se il browser permette il salvataggio diretto (File System Access: Chrome, Edge, Brave con
+// l'opzione accesa) scrive sul file vero; altrimenti ripiega su "scarica una copia".
+
+export interface Posto {
+  nome: string;
+  maniglia?: any; // FileSystemFileHandle
+}
+
+export type Modo = 'diretto' | 'scaricato';
+
+const TIPI = [{ description: 'Documento Branch (markdown)', accept: { 'text/markdown': ['.md'] } }];
+
+function incorniciata(): boolean {
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
+  }
+}
+
+export function salvataggioDirettoDisponibile(): boolean {
+  // Dentro una pagina incorniciata (es. un'anteprima) il browser blocca la scelta dei file.
+  if (incorniciata()) return false;
+  return typeof (window as any).showSaveFilePicker === 'function' && typeof (window as any).showOpenFilePicker === 'function';
+}
+
+/** Perché il salvataggio diretto non c'è, in parole semplici. */
+export function spiegaModo(): string {
+  if (salvataggioDirettoDisponibile()) return 'Salvataggio diretto sul file: attivo.';
+  if (incorniciata()) return 'Questa pagina è dentro una cornice: il browser non permette il salvataggio diretto. Scarica il file branch-prova.html e aprilo in Brave.';
+  const brave = !!(navigator as any).brave;
+  if (brave) return 'Brave: salvataggio diretto spento. Si salva scaricando una copia. Per accenderlo: brave://flags/#file-system-access-api → Enabled.';
+  return 'Questo browser non permette il salvataggio diretto: si salva scaricando una copia.';
+}
+
+export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
+  if (salvataggioDirettoDisponibile()) {
+    try {
+      const [h] = await (window as any).showOpenFilePicker({ types: TIPI, excludeAcceptAllOption: false });
+      const f: File = await h.getFile();
+      return { testo: await f.text(), posto: { nome: f.name, maniglia: h } };
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return null;
+      // Bloccato (es. dentro una pagina incorniciata): si passa al metodo classico.
+    }
+  }
+  return new Promise((ok) => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+    input.onchange = async () => {
+      const f = input.files?.[0];
+      ok(f ? { testo: await f.text(), posto: { nome: f.name } } : null);
+    };
+    input.click();
+  });
+}
+
+export async function salva(posto: Posto | null, testo: string): Promise<{ posto: Posto; modo: Modo } | null> {
+  if (posto?.maniglia) {
+    try {
+      const w = await posto.maniglia.createWritable();
+      await w.write(testo);
+      await w.close();
+      return { posto, modo: 'diretto' };
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return null;
+    }
+  }
+  return salvaConNome(testo, posto?.nome ?? 'senza-titolo.md');
+}
+
+export async function salvaConNome(testo: string, nome: string): Promise<{ posto: Posto; modo: Modo } | null> {
+  if (salvataggioDirettoDisponibile()) {
+    try {
+      const h = await (window as any).showSaveFilePicker({ suggestedName: nome, types: TIPI });
+      const w = await h.createWritable();
+      await w.write(testo);
+      await w.close();
+      return { posto: { nome: h.name, maniglia: h }, modo: 'diretto' };
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return null;
+    }
+  }
+  scarica(testo, nome);
+  return { posto: { nome }, modo: 'scaricato' };
+}
+
+function scarica(testo: string, nome: string) {
+  const url = URL.createObjectURL(new Blob([testo], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nome.endsWith('.md') ? nome : nome + '.md';
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

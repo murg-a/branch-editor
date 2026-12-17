@@ -1,0 +1,61 @@
+/* Stile minimo della prova tecnica: nessuna veste grafica definitiva. */
+* { box-sizing: border-box; }
+html, body, #radice { height: 100%; margin: 0; }
+body { font: 17px/1.6 Georgia, 'Times New Roman', serif; color: #222; background: #fafafa; }
+button { font: 13px system-ui, sans-serif; border: 1px solid #ccc; background: #fff; border-radius: 4px; padding: 2px 8px; cursor: pointer; color: #333; }
+button:hover { background: #f0f0f0; }
+button.attivo { background: #333; color: #fff; border-color: #333; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+main { flex: 1; min-height: 0; overflow: auto; position: relative; }
+main.vista-mappa { overflow: hidden; }
+
+.barra { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 6px 12px; border-top: 1px solid #ddd; background: #fff; font: 13px system-ui, sans-serif; color: #555; }
+.barra .gruppo { display: flex; gap: 4px; }
+.barra .info.ok { color: #1a7f37; }
+.barra .info.no { color: #b35900; }
+
+.avvisi { position: fixed; bottom: 52px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; gap: 6px; z-index: 20; }
+.avviso { background: #333; color: #fff; font: 13px system-ui, sans-serif; padding: 6px 12px; border-radius: 6px; max-width: 640px; }
+
+/* ---- Vista Testo ---- */
+.foglio { max-width: 760px; margin: 0 auto; padding: 40px 96px 120px; }
+.editor-branch { outline: none; }
+.editor-branch .titolo { font-family: system-ui, sans-serif; margin: 1.4em 0 .4em; line-height: 1.25; }
+.riga { position: relative; margin: 0 0 .9em; }
+.riga .corpo-riga { display: flex; gap: 16px; align-items: flex-start; }
+.riga .centro { flex: 1; min-width: 0; white-space: pre-wrap; outline: none; }
+.riga.grezzo .centro { font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; background: #f3f3f3; padding: 4px 8px; border-radius: 4px; }
+.riga .centro.vuoto { min-height: 1.6em; border: 1px dashed #bbb; border-radius: 4px; }
+.riga .centro.vuoto::before { content: attr(data-segnaposto); color: #aaa; font-style: italic; position: absolute; pointer-events: none; padding-left: 6px; }
+.riga .margine { position: absolute; top: 2px; display: flex; gap: 2px; user-select: none; }
+.riga .margine.sx { right: 100%; margin-right: 8px; flex-direction: row-reverse; }
+.riga .margine.dx { left: 100%; margin-left: 8px; }
+.riga .margine button { white-space: nowrap; padding: 0 5px; font-size: 12px; line-height: 18px; color: #666; }
+.riga .margine button.piu { opacity: 0; }
+.riga:hover .margine button.piu { opacity: 1; }
+.riga .margine button.attivo { background: #b03a2e; border-color: #b03a2e; color: #fff; }
+.riga .anteprima { flex: 1; min-width: 0; border-left: 3px solid #b03a2e; padding-left: 10px; background: #fff6f4; border-radius: 0 4px 4px 0; }
+.riga .anteprima:first-child { border-left: 0; border-right: 3px solid #b03a2e; padding: 0 10px 0 0; }
+.riga .anteprima[hidden] { display: none; }
+.intestazione-anteprima { display: flex; gap: 6px; align-items: center; font: 12px system-ui, sans-serif; color: #b03a2e; }
+.intestazione-anteprima span { flex: 1; }
+.intestazione-anteprima button { padding: 0 6px; font-size: 11px; }
+.anteprima textarea { width: 100%; border: 0; background: transparent; resize: none; font: inherit; color: #444; outline: none; overflow: hidden; }
+.menu-alternative { position: absolute; top: 22px; right: 0; z-index: 10; display: flex; flex-direction: column; width: 320px; background: #fff; border: 1px solid #ccc; border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.12); }
+.menu-alternative button { border: 0; border-radius: 0; text-align: left; padding: 6px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.md { color: #8a8a8a; }
+code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .9em; background: #eee; padding: 0 3px; border-radius: 3px; }
+
+/* ---- Vista Mappa ---- */
+.mappa { position: absolute; inset: 0; }
+.mappa-info { position: absolute; top: 8px; left: 12px; z-index: 5; font: 12px system-ui, sans-serif; color: #666; background: rgba(255,255,255,.85); padding: 2px 8px; border-radius: 4px; }
+.scheda { height: 84px; overflow: hidden; padding: 8px 10px; font: 12.5px/1.35 Georgia, serif; background: #fff; border: 1px solid #ccc; border-radius: 6px; }
+.scheda.tronco { border: 2px solid #333; }
+.scheda.ramo { background: #fff6f4; border-color: #d9a39b; }
+.scheda.vuota { border: 2px dashed #aaa; color: #999; font-style: italic; }
+.scheda.titolo-mappa { height: 40px; font: 600 15px system-ui, sans-serif; border: 0; background: transparent; }
+.comparsa { position: absolute; top: 40px; right: 24px; width: 420px; z-index: 10; background: #fff; border: 1px solid #ccc; border-radius: 8px; box-shadow: 0 8px 28px rgba(0,0,0,.15); padding: 10px; }
+.comparsa-testa { display: flex; gap: 6px; align-items: center; font: 12px system-ui, sans-serif; color: #666; margin-bottom: 6px; }
+.comparsa-testa span { flex: 1; }
+.comparsa textarea { width: 100%; height: 220px; font: 15px/1.5 Georgia, serif; border: 1px solid #ddd; border-radius: 4px; padding: 8px; }
