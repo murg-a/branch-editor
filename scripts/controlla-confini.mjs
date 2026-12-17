@@ -5,7 +5,7 @@ import { join, dirname, resolve, relative } from 'node:path';
 
 const STRATI = { nucleo: 1, motori: 2, servizi: 3, viste: 4, guscio: 5 };
 // Eccezioni dichiarate: dentro il nucleo i Comandi usano il Modello.
-const PERMESSI = new Set(['nucleo/comandi -> nucleo/modello']);
+const PERMESSI = new Set(['nucleo/comandi -> nucleo/modello', 'nucleo/calcoli -> nucleo/modello']);
 const radice = resolve('src');
 const errori = [];
 

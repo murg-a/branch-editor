@@ -1,0 +1,35 @@
+// Guscio · preferenze dell'interfaccia (aspetto, conteggio mostrato).
+// Non fanno parte del documento: restano in questo browser.
+
+import { ASPETTO_PREDEFINITO, DIMENSIONE_MAX, DIMENSIONE_MIN, TEMI, type Aspetto } from '../motori/temi';
+
+export type TipoConteggio = 'parole' | 'caratteri' | 'caratteriSenzaSpazi';
+
+export interface Preferenze {
+  aspetto: Aspetto;
+  conteggio: TipoConteggio;
+}
+
+const CHIAVE = 'branch.preferenze.1';
+
+export function leggiPreferenze(): Preferenze {
+  const base: Preferenze = { aspetto: ASPETTO_PREDEFINITO, conteggio: 'parole' };
+  try {
+    const p = JSON.parse(localStorage.getItem(CHIAVE) ?? 'null');
+    if (!p) return base;
+    const a = { ...ASPETTO_PREDEFINITO, ...p.aspetto };
+    if (!(a.tema in TEMI)) a.tema = ASPETTO_PREDEFINITO.tema;
+    a.pt = Math.min(DIMENSIONE_MAX, Math.max(DIMENSIONE_MIN, Number(a.pt) || ASPETTO_PREDEFINITO.pt));
+    return { aspetto: a, conteggio: ['parole', 'caratteri', 'caratteriSenzaSpazi'].includes(p.conteggio) ? p.conteggio : 'parole' };
+  } catch {
+    return base;
+  }
+}
+
+export function salvaPreferenze(p: Preferenze) {
+  try {
+    localStorage.setItem(CHIAVE, JSON.stringify(p));
+  } catch {
+    // Spazio del browser non disponibile: le preferenze valgono solo per questa sessione.
+  }
+}

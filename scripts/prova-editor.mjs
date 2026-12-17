@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
-const url = pathToFileURL(resolve('dist/index.html')).href;
+const url = pathToFileURL(resolve('dist/index.html')).href + '#prove';
 const cartellaFoto = process.argv[2];
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
@@ -40,12 +40,12 @@ const testoDom = await page.textContent(sel);
 verifica('il testo a schermo è quello del nucleo', testoDom.includes('Aggiunta.'));
 
 // 2. Primo clic su › = anteprima, secondo = al centro
-await page.click(`.riga[data-id="${r7.id}"] .margine.dx button:not(.piu)`);
+await page.click(`.riga[data-id="${r7.id}"] .margine button.dx`);
 const antVisibile = await page.isVisible(`.riga[data-id="${r7.id}"] .anteprima:not([hidden]) textarea`);
 ora = await riga('p7');
 verifica('primo clic su ›: anteprima affiancata, il tronco non cambia', antVisibile && ora.centro === 'p7');
 await foto('1-anteprima');
-await page.click(`.riga[data-id="${r7.id}"] .margine.dx button:not(.piu)`);
+await page.click(`.riga[data-id="${r7.id}"] .margine button.dx`);
 ora = await riga('p7');
 verifica('secondo clic su ›: l’alternativa diventa tronco', ora.centro === 'p9' && ora.sx.join() === 'p8,p7', JSON.stringify(ora));
 const domDopo = await page.textContent(sel);
@@ -118,7 +118,7 @@ verifica('⌫ su una riga con alternative è bloccato con un avviso', avviso.inc
 
 // 6. Nuova alternativa dal margine e scrittura nell'anteprima
 await page.hover(sel);
-await page.click(`.riga[data-id="${r7.id}"] .margine.dx button.piu`);
+await page.click(`.riga[data-id="${r7.id}"] .margine button.piu`);
 await page.waitForTimeout(50);
 await page.keyboard.type('Alternativa scritta ora');
 ora = await riga('p7');
@@ -127,7 +127,7 @@ verifica('+ crea un’alternativa e ci si scrive dentro', nuovaAlt === 'Alternat
 await foto('3-alternativa-nuova');
 
 // 7. Mappa
-await page.click('text=Mappa');
+await page.click('nav.viste button:nth-child(2)');
 await page.waitForSelector('.scheda');
 const schede = await page.locator('.scheda:not(.titolo-mappa)').count();
 verifica('la mappa mostra le schede', schede > 5, `${schede} schede`);
@@ -136,7 +136,7 @@ await page.click('.scheda.tronco >> text=Un paragrafo senza');
 await page.keyboard.press('End');
 await page.keyboard.type(' Dalla mappa.');
 await page.click('.comparsa button:text("×")');
-await page.click('button:text("Testo")');
+await page.click('nav.viste button:nth-child(1)');
 await page.waitForSelector('.editor-branch');
 verifica('una modifica fatta nella mappa compare nel Testo', (await page.textContent('.editor-branch')).includes('Dalla mappa.'));
 await page.click('.riga .centro');

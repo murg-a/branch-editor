@@ -1,11 +1,12 @@
-// Vista Mappa (versione di prova)
+// Vista Mappa (versione di prova: la grafica definitiva arriva con il pezzo 4 della fase 1)
 // Ogni riga è una fila orizzontale di schede; il tronco è una colonna dritta al centro.
 // Clic su una scheda: editor a comparsa. Doppio clic su un'alternativa: va al centro.
 // Anche qui si cambia il documento solo con i comandi del nucleo.
 
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ReactFlow, Background, Controls, MiniMap, type Node, type NodeProps } from '@xyflow/react';
+import { ReactFlow, Controls, type Node, type NodeProps } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import './mappa.css';
 import type { Nucleo } from '../../nucleo/comandi';
 import type { Documento, Elemento, Paragrafo } from '../../nucleo/modello';
 
@@ -82,7 +83,7 @@ export function VistaMappa({ nucleo, avvisa }: { nucleo: Nucleo; avvisa: (m: str
 
   return (
     <div className="mappa">
-      <div className="mappa-info">{conteggio} schede · clic: modifica · doppio clic su un’alternativa: al centro</div>
+      <div className="mappa-info">{conteggio} schede · clic per modificare · doppio clic su un’alternativa per portarla al centro</div>
       <ReactFlow
         nodes={nodi}
         edges={[]}
@@ -104,9 +105,7 @@ export function VistaMappa({ nucleo, avvisa }: { nucleo: Nucleo; avvisa: (m: str
         }}
         proOptions={{ hideAttribution: true }}
       >
-        <Background gap={24} size={1} />
-        <Controls showInteractive={false} />
-        <MiniMap pannable zoomable />
+        <Controls showInteractive={false} position="top-right" />
       </ReactFlow>
       {aperta && <EditorComparsa nucleo={nucleo} doc={doc} {...aperta} chiudi={() => setAperta(null)} avvisa={avvisa} />}
     </div>
@@ -129,7 +128,7 @@ function EditorComparsa({ nucleo, doc, riga, paragrafo, chiudi, avvisa }: { nucl
               if (!e.ok) avvisa(e.motivo);
             }}
           >
-            al centro
+            Al centro
           </button>
         )}
         <button onClick={chiudi}>×</button>

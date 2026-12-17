@@ -8,7 +8,7 @@ const { chromium } = require('playwright');
 
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-await page.goto(pathToFileURL(resolve('dist/index.html')).href);
+await page.goto(pathToFileURL(resolve('dist/index.html')).href + '#prove');
 await page.waitForSelector('.editor-branch');
 
 const stat = (a) => {
@@ -18,7 +18,7 @@ const stat = (a) => {
 };
 
 let t0 = Date.now();
-await page.click('text=Documento di 200 pagine');
+await page.evaluate(() => window.__branchProva.documento200());
 await page.waitForFunction(() => document.querySelectorAll('.riga').length > 400);
 const caricamento = Date.now() - t0;
 const info = await page.evaluate(() => {
@@ -69,7 +69,7 @@ console.log('Comandi strutturali a metà documento (ms fino al disegno):', tempi
 
 // Mappa
 t0 = Date.now();
-await page.click('button:text("Mappa")');
+await page.click('nav.viste button:nth-child(2)');
 await page.waitForSelector('.scheda');
 const aperturaMappa = Date.now() - t0;
 await page.mouse.move(700, 450);
