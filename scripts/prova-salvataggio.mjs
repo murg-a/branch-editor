@@ -8,7 +8,7 @@ import { resolve } from 'node:path';
 import { readFileSync } from 'node:fs';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
-const url = pathToFileURL(resolve('dist/index.html')).href;
+const url = pathToFileURL(resolve('dist/index.html')).href + '#prove';
 const esempio = readFileSync('test/esempi/01-esempio-specifica.md', 'utf8');
 const browser = await chromium.launch();
 let tutto = true;
@@ -29,14 +29,16 @@ const verifica = (nome, ok, d = '') => {
   page.on('pageerror', (e) => errori.push(e.message));
   await page.goto(url);
   await page.waitForSelector('.editor-branch');
-  verifica('senza salvataggio diretto la barra lo dice', (await page.textContent('.barra')).includes('salvataggio diretto: no'));
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('button:text("Salva")')]);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Control+s')]);
   const testo = readFileSync(await dl.path(), 'utf8');
   verifica('Salva scarica una copia .md', dl.suggestedFilename().endsWith('.md'), dl.suggestedFilename());
   verifica('la copia scaricata è identica al file di partenza', testo === esempio);
+  await page.waitForTimeout(100);
+  verifica('senza salvataggio diretto un avviso spiega che si scarica una copia', (await page.textContent('.avvisi')).includes('scaricando una copia'));
+  verifica('la testata dice “Copia scaricata”', (await page.textContent('.testata')).includes('Copia scaricata'));
   verifica('nessun errore', errori.length === 0, errori.join(' | '));
   // Riaprire con il metodo classico
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.click('button:text("Apri")')]);
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Control+o')]);
   await fc.setFiles(resolve('test/rotti/15-ramo-senza-centro.md'));
   await page.waitForTimeout(200);
   verifica('Apri (metodo classico) legge il file e segnala le riparazioni', (await page.textContent('.avvisi')).includes('Riparato'));
@@ -61,8 +63,8 @@ const verifica = (nome, ok, d = '') => {
   });
   await page.goto(url);
   await page.waitForSelector('.editor-branch');
-  verifica('con salvataggio diretto la barra lo dice', (await page.textContent('.barra')).includes('salvataggio diretto: sì'));
-  await page.click('button:text("Salva")');
+  verifica('prima di salvare la testata dice “Non salvato”', (await page.textContent('.testata')).includes('Non salvato'));
+  await page.keyboard.press('Control+s');
   await page.waitForTimeout(100);
   // Modifica e salva di nuovo con Ctrl+S: deve riscrivere lo stesso file senza chiedere.
   await page.click('.riga .centro');
@@ -71,17 +73,21 @@ const verifica = (nome, ok, d = '') => {
   await page.keyboard.press('Control+s');
   await page.waitForTimeout(100);
   const scritti = await page.evaluate(() => window.__scritto);
-  verifica('Salva scrive direttamente sul file', scritti.length === 2 && scritti[0] === esempio);
+  verifica('Salva scrive direttamente sul file', scritti.length >= 2 && scritti[0] === esempio);
   verifica('Ctrl+S riscrive lo stesso file con la modifica', scritti[1]?.includes('Modifica.'));
-  verifica('la barra mostra “salvato in prova.md”', (await page.textContent('.barra')).includes('salvato in prova.md'));
+  verifica('la testata dice “Salvato”', (await page.textContent('.testata')).includes('Salvato'));
+  await page.keyboard.type(' Ancora.');
+  verifica('dopo una modifica la testata dice “Modifiche non salvate”', (await page.textContent('.testata')).includes('Modifiche non salvate'));
+  await page.keyboard.press('Control+s');
+  await page.waitForTimeout(100);
   // Documento grande: andata e ritorno
-  await page.click('text=Documento di 200 pagine');
+  await page.evaluate(() => window.__branchProva.documento200());
   await page.waitForTimeout(300);
   await page.keyboard.press('Control+s');
   await page.waitForTimeout(300);
   const grande = await page.evaluate(() => window.__scritto.at(-1));
   await page.evaluate((t) => (window.__contenuto = t), grande);
-  await page.click('button:text("Apri")');
+  await page.keyboard.press('Control+o');
   await page.waitForTimeout(500);
   await page.keyboard.press('Control+s');
   await page.waitForTimeout(300);

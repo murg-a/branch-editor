@@ -15,9 +15,10 @@ import Code from '@tiptap/extension-code';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Avviso, Lato, Nucleo } from '../../nucleo/comandi';
-import { type Elemento, type Id, type Riga, haAlternative } from '../../nucleo/modello';
+import type { Elemento, Id, Riga } from '../../nucleo/modello';
 import { DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
+import './testo.css';
 
 const TIPI_SEMPLICI = new Set(['testo', 'immagine']);
 
@@ -76,7 +77,7 @@ class ControlloreTesto {
       },
       elenco: (riga) => {
         const r = this.nucleo.leggi().corpo.find((e) => e.id === riga) as Riga;
-        const voce = (p: { id: string; testo: string }, centro: boolean) => ({ id: p.id, centro, estratto: p.testo.slice(0, 60) || '(vuoto)' });
+        const voce = (p: { id: string; testo: string }, centro: boolean) => ({ id: p.id, centro, estratto: p.testo.replace(/\s+/g, ' ').slice(0, 90) || '(vuoto)' });
         return [...r.sinistra.map((p) => voce(p, false)), ...(r.centro ? [voce(r.centro, true)] : [{ id: '', centro: true, estratto: '(centro vuoto)' }]), ...r.destra.map((p) => voce(p, false))];
       },
     };
@@ -131,6 +132,8 @@ class ControlloreTesto {
       this.daEditorANucleo(transaction.before, transaction.doc);
     });
     this.smetti = this.nucleo.ascolta((a) => this.daNucleoAEditor(a));
+    // Si può scrivere subito, senza cliccare: cursore all'inizio del documento.
+    requestAnimationFrame(() => this.editor.isDestroyed || this.editor.commands.focus('start', { scrollIntoView: false }));
   }
 
   distruggi() {
@@ -283,14 +286,19 @@ class ControlloreTesto {
     let anteprima: Anteprima | null = null;
     if (lato) {
       const p = lato === 'sinistra' ? r.sinistra[r.sinistra.length - 1] : r.destra[0];
-      anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: 1, totale: lato === 'sinistra' ? r.sinistra.length : r.destra.length };
+      anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? r.sinistra.length : r.sinistra.length + 2, totale: r.sinistra.length + r.destra.length + 1 };
     }
     return {
       id: r.id,
       grezzo: !!r.centro && !TIPI_SEMPLICI.has(r.centro.tipo),
       nSx: r.sinistra.length,
       nDx: r.destra.length,
-      vuoto: !r.centro && haAlternative(r),
+      vuoto: !r.centro,
+      tipo: r.centro?.tipo ?? 'testo',
+      // Documento nuovo: una sola riga vuota, con l'invito a scrivere.
+      unico: this.nucleo.leggi().corpo.length === 1,
+      pos: r.sinistra.length + 1,
+      tot: r.sinistra.length + r.destra.length + 1,
       anteprima,
     };
   }

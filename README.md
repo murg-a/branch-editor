@@ -1,8 +1,19 @@
-# Branch – prova tecnica (fase 0)
+# Branch
 
-Questa non è ancora l'app: è l'esperimento che verifica le quattro scelte tecniche che, se
-sbagliate, costringerebbero a rifare il nucleo (vedi la *Specifica tecnica modulare*, capitolo
-"Cosa verifica la fase 0"). Nessuna veste grafica: lo stile è volutamente provvisorio.
+Editor di testo in prosa con righe di paragrafi alternativi (tronco e rami), vista Mappa e,
+più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecnica modulare*.
+
+## Fase 1, a pezzi
+
+| Pezzo | Cosa porta | Stato |
+|---|---|---|
+| 1. Veste grafica e guscio | Caratteri (EB Garamond, Schibsted Grotesk, Martian Mono), tre temi, foglio, testata con menu del documento, barra in basso, Conteggi, Aa Aspetto | fatto |
+| 2. Scrittura completa | Formattazione, titoli, elenchi, citazioni, ≡, titoli comprimibili | da fare |
+| 3. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | da fare |
+| 4. Vista Mappa | Tronco sul foglio, rami in fila, zoom, trascinamento, In attesa | da fare |
+| 5. Indice e comandi | Pannello Indice, Struttura §, concentrazione, Ctrl+K | da fare |
+
+## Fase 0 (prova tecnica, conclusa)
 
 ## Le quattro prove
 
@@ -22,11 +33,13 @@ Una cartella per modulo, con i nomi della specifica. Ogni modulo usa solo gli st
 src/
   nucleo/modello        documento = pila di titoli e righe; riga = sinistra[] + centro + destra[]
   nucleo/comandi        i comandi (per ora 11 dei 37) + annulla/ripeti illimitato
+  nucleo/calcoli        conteggi del solo tronco, titolo del documento
   motori/traduttore-md  .md → documento → .md, con le riparazioni
+  motori/temi           colori dei tre temi, caratteri, misure svizzere
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           React Flow: righe come file di schede, tronco dritto
-  guscio                barra in basso, passaggio Testo/Mappa
+  guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa
 test/
   esempi/  rotti/       i 20 file .md di prova
 scripts/                prove automatiche in Chromium e controllo dei confini
@@ -35,8 +48,9 @@ scripts/                prove automatiche in Chromium e controllo dei confini
 ## Provarla
 
 `npm install && npm run build` crea `dist/index.html`: un solo file che si apre con un doppio
-clic, senza server. In Brave il salvataggio diretto richiede `brave://flags/#file-system-access-api`
-→ *Enabled*; senza, "Salva" scarica una copia.
+clic, senza server (i caratteri sono dentro il file). Il salvataggio diretto sul file funziona in
+Chrome ed Edge; dove manca, "Salva" scarica una copia. Le prove automatiche aprono la pagina con
+`#prove` nell'indirizzo, che accende le misure.
 
 ### Comandi da tastiera nella vista Testo
 
@@ -45,3 +59,4 @@ clic, senza server. In Brave il salvataggio diretto richiede `brave://flags/#fil
 - Alt+← / Alt+→: come i bottoni ‹ › (1ª volta anteprima, 2ª volta al centro).
 - Alt+Maiusc+← / →: manda il centro di lato.
 - Ctrl+Z / Ctrl+Maiusc+Z: annulla / ripeti (dal nucleo, valgono anche per la mappa).
+- Ctrl+S salva, Ctrl+Maiusc+S salva con nome, Ctrl+O apre. Ctrl+1 Testo, Ctrl+2 Mappa.

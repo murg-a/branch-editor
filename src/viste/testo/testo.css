@@ -1,0 +1,84 @@
+/* Vista Testo: il foglio. Larghezza fissa (780 px); la colonna di testo cambia solo i margini.
+   EB Garamond (o Schibsted Grotesk) per il testo, Martian Mono per tabelle e codice.
+   L'accento ha un solo significato: questa riga ha alternative. */
+
+.foglio {
+  width: var(--larghezza-foglio); max-width: 100%; margin: 0 auto; min-height: 100%;
+  background: var(--foglio); border: 1px solid var(--bordo-foglio); border-bottom: 0;
+  padding: 48px var(--margine-foglio) 160px;
+  font-family: var(--carattere-corpo); font-size: var(--testo); line-height: var(--interlinea);
+  color: var(--inchiostro);
+}
+.editor-branch, .editor-branch:focus-visible { outline: none; }
+.editor-branch .titolo { font-family: var(--carattere-corpo); font-weight: 600; margin: 1.1em 0 .5em; }
+.editor-branch h1.titolo { font-size: 1.6em; line-height: 1.2; letter-spacing: -.01em; }
+.editor-branch h2.titolo { font-size: 1.2em; line-height: 1.3; }
+.editor-branch h3.titolo { font-size: 1.05em; line-height: 1.35; font-style: italic; font-weight: 500; }
+.editor-branch > .titolo:first-child { margin-top: 0; }
+.editor-branch strong { font-weight: 600; }
+.editor-branch code { font-family: var(--carattere-mono); font-size: .72em; background: color-mix(in srgb, var(--tenue) 12%, transparent); padding: 1px 4px; border-radius: 2px; }
+.md { color: var(--tenue); }
+
+/* ---- Righe ---- */
+.riga { position: relative; margin: 0 0 var(--spazio-paragrafo); }
+.riga .centro { white-space: pre-wrap; outline: none; min-height: calc(var(--interlinea) * 1em); }
+.riga .centro.vuoto::before { content: attr(data-segnaposto); color: var(--tenue); font-style: italic; position: absolute; pointer-events: none; }
+
+/* Tabelle, codice e blocchi tecnici: Martian Mono tra due filetti. */
+.riga.grezzo[data-tipo='tabella'] .centro,
+.riga.grezzo[data-tipo='codice'] .centro,
+.riga.grezzo[data-tipo='html'] .centro,
+.riga.grezzo[data-tipo='altro'] .centro {
+  font-family: var(--carattere-mono); font-size: .72em; line-height: 1.75; white-space: pre; overflow-x: auto;
+  padding: 8px 0; border-top: 1px solid var(--filetto); border-bottom: 1px solid var(--filetto);
+}
+.riga.grezzo[data-tipo='citazione'] .centro { padding-left: 1.2em; border-left: 1px solid var(--filetto); }
+
+/* La bandierina d'accento nel margine sinistro: la riga ha alternative. */
+.riga .bandierina { position: absolute; left: -24px; top: calc((var(--interlinea) * 1em - 13px) / 2); width: 11px; height: 13px; display: none; user-select: none; }
+.riga .bandierina svg { display: block; fill: var(--accento); }
+.riga.con-alternative .bandierina { display: block; }
+
+/* ‹ 2/3 › nel margine destro. */
+.riga .margine { position: absolute; left: calc(100% + 14px); top: calc((var(--interlinea) * 1em - 24px) / 2); display: flex; align-items: center; gap: 2px; user-select: none; font: 600 14px/1 var(--carattere-ui); color: var(--accento); }
+.riga .margine button { height: 24px; min-width: 20px; padding: 0 2px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: inherit; }
+.riga .margine button:hover:not(:disabled) { background: color-mix(in srgb, var(--accento) 14%, transparent); }
+.riga .margine button:disabled { opacity: .3; }
+.riga .margine button.attivo { background: var(--accento); color: var(--foglio); }
+.riga .margine .posizione { font-variant-numeric: tabular-nums; font-size: 13px; padding: 0 1px; }
+.riga .margine .scegli { font-weight: 400; }
+.riga .margine .piu { color: var(--tenue); font-weight: 400; font-size: 16px; opacity: 0; margin-left: 4px; }
+.riga:hover .margine .piu, .riga .margine .piu:focus-visible { opacity: 1; }
+.riga .margine .piu:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent) !important; color: var(--inchiostro); }
+
+/* Il menu ≡ (righe con più di tre paragrafi). */
+.menu-alternative { position: absolute; top: 28px; left: -8px; width: 320px; padding: 8px 0; font: 400 13px/1.4 var(--carattere-ui); color: var(--inchiostro); }
+.menu-alternative button { display: grid !important; grid-template-columns: 20px 1fr; gap: 8px; width: 100%; height: auto !important; min-height: 32px; padding: 6px 16px !important; text-align: left; border-radius: 0 !important; justify-content: stretch !important; }
+.menu-alternative button:hover { background: color-mix(in srgb, var(--tenue) 13%, transparent) !important; }
+.menu-alternative .numero { color: var(--tenue); font-variant-numeric: tabular-nums; }
+.menu-alternative .al-centro { font-weight: 600; }
+.menu-alternative .al-centro .numero { color: var(--accento); }
+.menu-alternative .estratto { font-family: var(--carattere-corpo); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+
+/* L'anteprima affiancata: fuori dal foglio, sul lato dell'alternativa. */
+.riga .anteprima { position: absolute; top: 0; width: 190px; border-top: 1px solid var(--accento); padding-top: 8px; }
+.riga .anteprima.dx { left: calc(100% + var(--margine-foglio) + 28px); }
+.riga .anteprima.sx { right: calc(100% + var(--margine-foglio) + 28px); }
+.riga .anteprima[hidden] { display: none; }
+.intestazione-anteprima { margin-bottom: 4px; font-family: var(--carattere-ui); }
+.intestazione-anteprima .etichetta { color: var(--accento); white-space: nowrap; }
+.piede-anteprima { display: flex; gap: 4px; margin: 8px 0 0 -6px; font-family: var(--carattere-ui); }
+.piede-anteprima button { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; color: var(--tenue); }
+.piede-anteprima button:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
+.piede-anteprima .al-centro { color: var(--accento); font-weight: 600; }
+.anteprima textarea {
+  display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; overflow: hidden; padding: 0;
+  font: 14px/1.5 var(--carattere-corpo); color: var(--tenue);
+}
+.anteprima textarea:focus { color: var(--inchiostro); }
+.anteprima textarea.grezzo { font: 11px/1.6 var(--carattere-mono); white-space: pre; overflow-x: auto; }
+
+/* Finestra stretta: l'anteprima non entra di lato e va sotto il paragrafo. */
+@media (max-width: 1240px) {
+  .riga .anteprima { position: static; width: auto; margin-top: 8px; }
+}

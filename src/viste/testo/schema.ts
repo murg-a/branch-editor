@@ -15,7 +15,8 @@ export interface Anteprima {
   id: string;
   testo: string;
   grezzo: boolean;
-  posizione: number; // 1 = la più vicina al centro
+  /** Posto nella riga, contando da sinistra (il centro vuoto conta come un posto). */
+  posizione: number;
   totale: number;
 }
 
@@ -70,6 +71,10 @@ export function creaRiga(azioni: AzioniRiga) {
         nSx: { default: 0 },
         nDx: { default: 0 },
         vuoto: { default: false },
+        tipo: { default: 'testo' },
+        unico: { default: false },
+        pos: { default: 1 },
+        tot: { default: 1 },
         anteprima: { default: null },
       };
     },
@@ -85,8 +90,8 @@ export function creaRiga(azioni: AzioniRiga) {
 class VistaRiga implements NodeView {
   dom: HTMLElement;
   contentDOM: HTMLElement;
-  private sx: HTMLElement;
-  private dx: HTMLElement;
+  private margine: HTMLElement;
+  private bandierina: HTMLElement;
   private antSx: HTMLElement;
   private antDx: HTMLElement;
   private node: PMNode;
@@ -96,18 +101,24 @@ class VistaRiga implements NodeView {
     this.node = node;
     this.dom = document.createElement('div');
     this.dom.className = 'riga';
-    this.sx = margine('sx');
-    this.dx = margine('dx');
+    this.bandierina = document.createElement('span');
+    this.bandierina.className = 'bandierina';
+    this.bandierina.contentEditable = 'false';
+    this.bandierina.setAttribute('aria-hidden', 'true');
+    this.bandierina.innerHTML = '<svg width="11" height="13" viewBox="0 0 11 13"><path d="M0 0h6l5 6.5L6 13H0z"/></svg>';
+    this.margine = margine('dx');
     const corpo = document.createElement('div');
     corpo.className = 'corpo-riga';
     this.antSx = document.createElement('div');
-    this.antSx.className = 'anteprima';
+    this.antSx.className = 'anteprima sx';
     this.antSx.contentEditable = 'false';
-    this.antDx = this.antSx.cloneNode() as HTMLElement;
+    this.antDx = document.createElement('div');
+    this.antDx.className = 'anteprima dx';
+    this.antDx.contentEditable = 'false';
     this.contentDOM = document.createElement('div');
     this.contentDOM.className = 'centro';
-    corpo.append(this.antSx, this.contentDOM, this.antDx);
-    this.dom.append(this.sx, corpo, this.dx);
+    corpo.append(this.contentDOM);
+    this.dom.append(this.bandierina, this.margine, corpo, this.antSx, this.antDx);
     this.disegna();
   }
 
@@ -121,25 +132,35 @@ class VistaRiga implements NodeView {
   private disegna() {
     const a = this.node.attrs;
     const ant = a.anteprima as Anteprima | null;
+    const conAlternative = a.nSx + a.nDx > 0;
     this.dom.dataset.id = a.id;
+    this.dom.dataset.tipo = a.tipo;
     this.dom.classList.toggle('grezzo', !!a.grezzo);
+    this.dom.classList.toggle('con-alternative', conAlternative);
     this.dom.classList.toggle('con-anteprima', !!ant);
-    this.contentDOM.classList.toggle('vuoto', !!a.vuoto && this.node.content.size === 0);
-    this.contentDOM.dataset.segnaposto = a.vuoto ? 'centro vuoto: scrivi qui o scorri ‹ ›' : '';
+    const vuoto = this.node.content.size === 0;
+    const unico = !!a.unico;
+    this.contentDOM.classList.toggle('vuoto', vuoto && (!!a.vuoto || unico));
+    this.contentDOM.dataset.segnaposto = unico ? 'Comincia a scrivere…' : a.vuoto ? 'Centro vuoto: scrivi qui, oppure scorri ‹ ›' : '';
 
-    const firma = JSON.stringify([a.id, a.nSx, a.nDx, ant && { ...ant, testo: undefined }]);
+    const firma = JSON.stringify([a.id, a.nSx, a.nDx, a.pos, a.tot, ant && { ...ant, testo: undefined }]);
     if (firma !== this.firma) {
       this.firma = firma;
-      const tot = a.nSx + a.nDx;
-      this.sx.replaceChildren(
-        ...(tot > 3 ? [bottone('≡', 'Scegli quale alternativa vedere', () => this.menu())] : []),
-        bottone('+', 'Nuova alternativa a sinistra', () => this.azioni.aggiungi(a.id, 'sinistra'), 'piu'),
-        ...(a.nSx > 0 ? [bottone(`‹ ${a.nSx}`, 'Alternative a sinistra: 1° clic anteprima, 2° clic al centro', () => this.azioni.freccia(a.id, 'sinistra'), ant?.lato === 'sinistra' ? 'attivo' : '')] : []),
-      );
-      this.dx.replaceChildren(
-        ...(a.nDx > 0 ? [bottone(`${a.nDx} ›`, 'Alternative a destra: 1° clic anteprima, 2° clic al centro', () => this.azioni.freccia(a.id, 'destra'), ant?.lato === 'destra' ? 'attivo' : '')] : []),
-        bottone('+', 'Nuova alternativa a destra', () => this.azioni.aggiungi(a.id, 'destra'), 'piu'),
-      );
+      const voci: HTMLElement[] = [];
+      if (conAlternative) {
+        const sx = bottone('‹', 'Alternativa a sinistra (Alt+←): 1° clic la mostra accanto, 2° clic la porta al centro', () => this.azioni.freccia(a.id, 'sinistra'), 'freccia sx' + (ant?.lato === 'sinistra' ? ' attivo' : ''));
+        sx.disabled = a.nSx === 0;
+        const pos = document.createElement('span');
+        pos.className = 'posizione';
+        pos.textContent = `${a.pos}/${a.tot}`;
+        pos.title = `Paragrafo ${a.pos} di ${a.tot} in questa riga`;
+        const dx = bottone('›', 'Alternativa a destra (Alt+→): 1° clic la mostra accanto, 2° clic la porta al centro', () => this.azioni.freccia(a.id, 'destra'), 'freccia dx' + (ant?.lato === 'destra' ? ' attivo' : ''));
+        dx.disabled = a.nDx === 0;
+        voci.push(sx, pos, dx);
+        if (a.tot > 3) voci.push(bottone('≡', 'Scegli quale paragrafo della riga mettere al centro', () => this.menu(), 'scegli'));
+      }
+      voci.push(bottone('+', 'Nuova alternativa accanto a questo paragrafo', () => this.azioni.aggiungi(a.id, 'destra'), 'piu'));
+      this.margine.replaceChildren(...voci);
     }
     this.disegnaAnteprima(this.antSx, ant?.lato === 'sinistra' ? ant : null);
     this.disegnaAnteprima(this.antDx, ant?.lato === 'destra' ? ant : null);
@@ -156,24 +177,29 @@ class VistaRiga implements NodeView {
     if (area && area.dataset.id === ant.id) {
       // Non toccare l'area mentre ci si scrive: il cursore non deve saltare.
       if (document.activeElement !== area && area.value !== ant.testo) area.value = ant.testo;
-      (el.querySelector('.intestazione-anteprima span') as HTMLElement).textContent = etichetta(ant);
+      (el.querySelector('.intestazione-anteprima .etichetta') as HTMLElement).textContent = etichetta(ant);
       cresci(area);
       return;
     }
     const testa = document.createElement('div');
     testa.className = 'intestazione-anteprima';
     const s = document.createElement('span');
+    s.className = 'etichetta';
     s.textContent = etichetta(ant);
-    testa.append(
-      s,
-      bottone('al centro', 'Porta questa alternativa al centro', () => this.azioni.portaAlCentro(this.node.attrs.id, ant.id)),
-      bottone('×', 'Chiudi anteprima (Esc)', () => this.azioni.chiudiAnteprima(this.node.attrs.id)),
+    testa.append(s);
+    const piede = document.createElement('div');
+    piede.className = 'piede-anteprima';
+    piede.append(
+      bottone('Porta al centro', 'Questa alternativa diventa il paragrafo principale (come il 2° clic sulla freccia)', () => this.azioni.portaAlCentro(this.node.attrs.id, ant.id), 'al-centro'),
+      bottone('Chiudi', 'Chiudi l’anteprima (Esc)', () => this.azioni.chiudiAnteprima(this.node.attrs.id), 'chiudi'),
     );
     const t = document.createElement('textarea');
     t.dataset.id = ant.id;
     t.value = ant.testo;
     t.placeholder = 'Scrivi l’alternativa…';
     t.spellcheck = true;
+    t.rows = 1;
+    if (ant.grezzo) t.classList.add('grezzo');
     t.addEventListener('input', () => {
       cresci(t);
       this.azioni.scriviAlternativa(this.node.attrs.id, ant.id, t.value);
@@ -181,32 +207,48 @@ class VistaRiga implements NodeView {
     t.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.azioni.chiudiAnteprima(this.node.attrs.id);
     });
-    el.replaceChildren(testa, t);
+    el.replaceChildren(testa, t, piede);
     requestAnimationFrame(() => cresci(t));
   }
 
   private menu() {
+    if (this.margine.querySelector('.menu-alternative')) return;
     const voci = this.azioni.elenco(this.node.attrs.id);
     const m = document.createElement('div');
-    m.className = 'menu-alternative';
-    for (const v of voci) {
+    m.className = 'menu-alternative galleggiante';
+    m.setAttribute('role', 'menu');
+    voci.forEach((v, i) => {
       const b = document.createElement('button');
-      b.textContent = (v.centro ? '● ' : '○ ') + v.estratto;
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.className = v.centro ? 'al-centro' : '';
+      const n = document.createElement('span');
+      n.className = 'numero';
+      n.textContent = String(i + 1);
+      const t = document.createElement('span');
+      t.className = 'estratto';
+      t.textContent = v.estratto;
+      b.append(n, t);
       b.onmousedown = (e) => {
         e.preventDefault();
-        m.remove();
-        if (!v.centro) this.azioni.portaAlCentro(this.node.attrs.id, v.id);
+        chiudi();
+        if (!v.centro && v.id) this.azioni.portaAlCentro(this.node.attrs.id, v.id);
       };
       m.append(b);
-    }
-    this.sx.append(m);
-    const via = (e: MouseEvent) => {
-      if (!m.contains(e.target as globalThis.Node)) {
-        m.remove();
-        document.removeEventListener('mousedown', via);
-      }
+    });
+    this.margine.append(m);
+    const via = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as globalThis.Node)) chiudi();
     };
-    setTimeout(() => document.addEventListener('mousedown', via));
+    const chiudi = () => {
+      m.remove();
+      document.removeEventListener('mousedown', via);
+      document.removeEventListener('keydown', via);
+    };
+    setTimeout(() => {
+      document.addEventListener('mousedown', via);
+      document.addEventListener('keydown', via);
+    });
   }
 
   stopEvent(e: Event) {
@@ -221,7 +263,7 @@ class VistaRiga implements NodeView {
 }
 
 function etichetta(a: Anteprima) {
-  return `alternativa ${a.posizione} di ${a.totale} · ${a.lato}`;
+  return `Alternativa ${a.posizione}/${a.totale}`;
 }
 
 function cresci(t: HTMLTextAreaElement) {
