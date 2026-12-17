@@ -115,3 +115,9 @@ button:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .interruttore .manopola { transition: none; }
 }
+
+/* ---- Barra in basso, vista Mappa ---- */
+.strumenti-mappa { display: flex; align-items: center; gap: 2px; }
+.valore-zoom { width: 44px; text-align: center; font-variant-numeric: tabular-nums; color: var(--inchiostro); }
+.divisore { width: 1px; height: 14px; background: var(--filetto); margin: 0 8px; }
+.paragrafo-segno { font-size: 17px; font-weight: 700; }

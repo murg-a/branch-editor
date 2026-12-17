@@ -10,6 +10,7 @@ import { variabiliCSS, type Aspetto } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import { VistaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
+import { STATO_MAPPA_INIZIALE, type StatoMappa } from '../viste/mappa/geometria';
 import { documentoDiProva } from './documento-prova';
 import { Testata, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
@@ -30,6 +31,8 @@ export function App() {
   const [doc, setDoc] = useState(() => nucleo.leggi());
   const [versione, setVersione] = useState(0); // cambia quando si apre un altro documento
   const [pref, setPref] = useState<Preferenze>(leggiPreferenze);
+  const [statoMappa, setStatoMappa] = useState<StatoMappa>(STATO_MAPPA_INIZIALE);
+  const cambiaMappa = useCallback((s: Partial<StatoMappa>) => setStatoMappa((m) => ({ ...m, ...s })), []);
   const conteggi = useMemo(() => conteggiTronco(doc), [doc.corpo]);
   const modificato = useRef(false);
 
@@ -149,7 +152,7 @@ export function App() {
       <Testata titolo={titolo} stato={parolaStato} voci={voci} />
       <main className="area">
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
@@ -169,6 +172,8 @@ export function App() {
         cambiaConteggio={(c) => setPref((p) => ({ ...p, conteggio: c }))}
         aspetto={pref.aspetto}
         cambiaAspetto={cambiaAspetto}
+        mappa={statoMappa}
+        cambiaMappa={cambiaMappa}
       />
     </div>
   );

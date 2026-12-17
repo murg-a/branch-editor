@@ -1,17 +1,97 @@
-/* Vista Mappa, versione provvisoria: solo i colori e i caratteri del tema.
-   La mappa vera (tronco sul foglio, rami in fila, zoom) arriva con il pezzo 4 della fase 1. */
-.mappa { position: absolute; inset: 0; background: var(--scrivania); }
-.mappa .react-flow { --xy-background-color: var(--scrivania); --xy-controls-button-background-color: var(--foglio); --xy-controls-button-color: var(--inchiostro); --xy-controls-button-border-color: var(--filetto); --xy-controls-button-background-color-hover: var(--scrivania); }
-.mappa .react-flow__controls { box-shadow: none; border: 1px solid var(--filetto); border-radius: 4px; overflow: hidden; }
-.mappa-info { position: absolute; top: 8px; left: 16px; z-index: 5; font-size: 11px; color: var(--tenue); }
-.scheda { height: 84px; overflow: hidden; padding: 8px 12px; font: 14px/1.4 var(--carattere-corpo); color: var(--inchiostro); background: var(--foglio); border: 1px solid var(--filetto); border-radius: 8px; }
-.scheda.tronco { border-color: var(--inchiostro); }
-.scheda.ramo { color: var(--tenue); border-top: 2px solid var(--accento); }
-.scheda.vuota { border: 1px dashed var(--tenue); color: var(--tenue); font-style: italic; }
-.scheda.titolo-mappa { height: 40px; font-weight: 600; font-size: 17px; border: 0; border-bottom: 3px double var(--inchiostro); border-radius: 0; background: transparent; }
-.comparsa { position: absolute; top: 48px; right: 24px; width: 420px; z-index: 10; padding: 12px 16px 16px; background: var(--foglio); border: 1px solid var(--filetto); border-radius: 8px; box-shadow: 0 10px 28px rgba(0,0,0,.18); }
-.comparsa-testa { display: flex; gap: 8px; align-items: center; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); margin-bottom: 8px; }
-.comparsa-testa span { flex: 1; }
-.comparsa-testa button { height: 24px; padding: 0 8px; border-radius: 4px; font: 400 12px var(--carattere-ui); letter-spacing: 0; text-transform: none; color: var(--tenue); }
-.comparsa-testa button:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
-.comparsa textarea { width: 100%; height: 220px; font: 16px/1.5 var(--carattere-corpo); color: var(--inchiostro); background: transparent; border: 1px solid var(--filetto); border-radius: 4px; padding: 8px; outline: none; resize: vertical; }
+/* Vista Mappa (tavola "Mappa svizzera"): fascia del tronco color foglio con filetti ai lati,
+   rami come schede in fila (raggio 8, solo filetto), ‹ › d'accento tra fascia e primo ramo,
+   titoli come doppi filetti, colonna In attesa a destra. Nessuna linea tra i rami. */
+
+.mappa { position: absolute; inset: 0; display: flex; border-top: 1px solid var(--filetto); background: var(--scrivania); color: var(--inchiostro); font-family: var(--carattere-ui); }
+.mappa-area { flex: 1 1 0; min-width: 0; position: relative; overflow: hidden; }
+.mappa-scorrimento { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; }
+.mappa-contenuto { position: relative; padding: 22px 0 96px; display: flex; flex-direction: column; gap: var(--g-gap); min-height: 100%; }
+.fascia { position: absolute; top: 0; bottom: 0; background: var(--foglio); border-left: 1px solid var(--filetto); border-right: 1px solid var(--filetto); pointer-events: none; }
+
+.mappa button { text-align: left; }
+.mappa .ramo, .mappa .tronco { cursor: pointer; }
+.mappa.trascina .ramo, .mappa.trascina .tronco { cursor: grabbing; }
+
+/* Titoli: doppio filetto da bordo a bordo, etichetta sulla fascia. */
+.riga-titolo { position: relative; flex-shrink: 0; }
+.doppio-filetto { position: absolute; left: 0; right: 0; height: 4px; border-top: 1px solid var(--tenue); border-bottom: 1px solid var(--tenue); transform: translateY(-2px); }
+.etichetta-titolo { position: absolute; transform: translateY(-50%); background: var(--foglio); padding: 0 12px; font-weight: 600; white-space: nowrap; color: var(--inchiostro); }
+
+/* Righe */
+.riga-mappa { position: relative; flex-shrink: 0; content-visibility: auto; contain-intrinsic-size: auto 64px; }
+.numero-paragrafo { position: absolute; width: 30px; text-align: right; font: 11px var(--carattere-mono); color: var(--tenue); pointer-events: none; }
+
+.tronco { display: block; box-sizing: border-box; padding: var(--g-tpad); border-radius: 4px; color: var(--inchiostro); position: relative; }
+.tronco:hover { background: color-mix(in srgb, var(--tenue) 8%, transparent); }
+.tronco.scelto { background: color-mix(in srgb, var(--tenue) 14%, transparent); }
+.testo-tronco { display: block; font-family: var(--carattere-corpo); font-size: var(--g-tfs); line-height: 1.42; }
+.tronco.tecnico .testo-tronco { font: 11px/1.6 var(--carattere-mono); color: var(--tenue); padding: 4px 0; }
+.barra-tronco { padding: 0; border-radius: 0; background: var(--filetto); }
+.barra-tronco:hover, .barra-tronco.scelto { background: var(--tenue); }
+.tronco-vuoto { box-sizing: border-box; border: 1px dashed var(--tenue); border-radius: var(--g-raggio); display: flex; align-items: center; padding: 0 14px; font: italic 14.5px var(--carattere-corpo); color: var(--tenue); }
+.zoom-25 .tronco-vuoto { padding: 0; }
+
+.ramo { position: absolute; top: 0; box-sizing: border-box; background: var(--foglio); border: 1px solid var(--filetto); border-radius: var(--g-raggio); color: var(--tenue); padding: var(--g-bpad); display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; }
+.ramo:hover { border-color: var(--tenue); }
+.ramo.scelto { border-color: var(--inchiostro); box-shadow: 0 0 0 1px var(--inchiostro); }
+.ramo.preso, .tronco.preso { opacity: .35; }
+.titolo-scheda { display: block; font-size: 11px; font-weight: 600; color: var(--inchiostro); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.tronco .titolo-scheda { margin-bottom: 2px; }
+.testo-ramo { font-family: var(--carattere-corpo); font-size: 14.5px; line-height: 1.28; }
+.ramo.tecnico .testo-ramo { font: 11px/1.5 var(--carattere-mono); }
+.testo-mini { font-size: 11px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.righe-1, .righe-2, .righe-3, .righe-6 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.righe-1 { -webkit-line-clamp: 1; } .righe-2 { -webkit-line-clamp: 2; } .righe-3 { -webkit-line-clamp: 3; } .righe-6 { -webkit-line-clamp: 6; }
+
+/* Il legame tronco-ramo: solo ‹ o › d'accento, all'altezza della prima riga. */
+.segno-ramo { position: absolute; height: 18px; line-height: 18px; text-align: center; font-weight: 600; color: var(--accento); pointer-events: none; overflow: hidden; }
+
+/* Dove andrà il paragrafo trascinato. */
+.linea-inserimento { position: absolute; height: 2px; background: var(--accento); display: none; pointer-events: none; z-index: 2; }
+.segno-prima > .linea-inserimento { display: block; top: calc(var(--g-gap) / -2 - 1px); }
+.segno-dopo > .linea-inserimento { display: block; bottom: calc(var(--g-gap) / -2 - 1px); }
+.zona-lato { position: absolute; top: -4px; bottom: -4px; display: none; pointer-events: none; background: color-mix(in srgb, var(--accento) 9%, transparent); border-radius: 8px; }
+.zona-lato.sx { left: 0; }
+.zona-lato.dx { right: 0; }
+.segno-sinistra > .zona-lato.sx, .segno-destra > .zona-lato.dx { display: block; }
+.segno-centro > .tronco-vuoto { border-color: var(--accento); color: var(--accento); background: color-mix(in srgb, var(--accento) 8%, transparent); }
+
+/* Bordi che sfumano e aiuto in basso. */
+.sfuma { position: absolute; pointer-events: none; }
+.sfuma-sx { left: 0; top: 0; bottom: 0; width: 24px; background: linear-gradient(to right, var(--scrivania), transparent); }
+.sfuma-dx { right: 0; top: 0; bottom: 0; width: 40px; background: linear-gradient(to left, var(--scrivania), transparent); }
+.sfuma-giu { left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(to bottom, transparent, var(--scrivania)); }
+.aiuto-mappa { position: absolute; left: 16px; bottom: 8px; margin: 0; font-size: 11px; color: var(--tenue); pointer-events: none; }
+
+/* Colonna In attesa. */
+.colonna-attesa { width: 240px; flex-shrink: 0; overflow-y: auto; border-left: 1px solid var(--filetto); background: var(--foglio); padding: 16px 24px; display: flex; flex-direction: column; gap: 12px; font-size: 13px; }
+.colonna-attesa.bersaglio .zona-attesa { border-color: var(--accento); color: var(--accento); background: color-mix(in srgb, var(--accento) 8%, transparent); }
+.testa-attesa { display: flex; justify-content: space-between; align-items: baseline; }
+.scheda-attiva { color: var(--inchiostro); border-bottom: 2px solid var(--inchiostro); padding-bottom: 4px; }
+.numero-attesa { font-variant-numeric: tabular-nums; }
+.ramo.in-attesa { position: static; padding: 9px 12px; gap: 4px; }
+.ramo.in-attesa .testo-ramo { line-height: 1.3; }
+.zona-attesa { border: 1px dashed var(--tenue); border-radius: 8px; padding: 18px 12px; text-align: center; color: var(--tenue); line-height: 1.45; }
+
+/* Editor a comparsa. */
+.comparsa { position: absolute; top: 56px; width: 500px; max-width: calc(100% - 32px); font-size: 13px; z-index: 20; box-shadow: 0 12px 32px rgba(0, 0, 0, .2); }
+.comparsa-testa { display: flex; align-items: center; justify-content: space-between; padding: 8px 8px 8px 16px; border-bottom: 1px solid var(--filetto); }
+.comparsa-corpo { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.campo-titolo { display: flex; align-items: baseline; gap: 12px; }
+.campo-titolo span { white-space: nowrap; }
+.campo-titolo input { flex: 1; border: 0; border-bottom: 1px solid var(--filetto); background: transparent; padding: 3px 0; font: 13px var(--carattere-ui); color: var(--inchiostro); outline: none; }
+.campo-titolo input:focus { border-bottom-color: var(--inchiostro); }
+.comparsa textarea { resize: vertical; border: 0; background: transparent; padding: 0; font: 17.5px/1.5 var(--carattere-corpo); color: var(--inchiostro); outline: none; min-height: 3em; }
+.comparsa textarea.tecnico { font: 12px/1.7 var(--carattere-mono); white-space: pre; }
+.posizione-riga { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--filetto); padding-top: 12px; }
+.posti { display: flex; align-items: center; gap: 4px; }
+.posti > .tenue { margin-right: 4px; }
+.quadretti { display: flex; align-items: center; }
+.posto { padding: 3px 4px; border-left: 2px solid transparent; border-right: 2px solid transparent; display: flex; }
+.posto.finestra { border-color: var(--inchiostro); }
+.quadretto { width: 12px; height: 12px; border: 1px solid var(--tenue); }
+.quadretto.questo { background: var(--inchiostro); border-color: var(--inchiostro); }
+.quadretto.vuoto { border-style: dashed; }
+.pulsante.bordato { border: 1px solid var(--filetto); height: 28px; padding: 0 10px; color: var(--inchiostro); }
+.nota-attesa { margin: 0; border-top: 1px solid var(--filetto); padding-top: 12px; }
+.piede-comparsa { margin: 0; }

@@ -25,7 +25,6 @@
     "@tiptap/extension-paragraph": "^3.35.2",
     "@tiptap/extension-text": "^3.35.2",
     "@tiptap/pm": "^3.35.2",
-    "@xyflow/react": "^13.1.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-frontmatter": "^2.0.1",
     "mdast-util-gfm": "^3.1.0",
