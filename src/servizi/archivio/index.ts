@@ -10,6 +10,8 @@ export interface Posto {
 
 export type Modo = 'diretto' | 'scaricato';
 
+// Le finestre "Apri" e "Salva" partono da Documenti (poi ricordano l'ultima cartella usata):
+// il browser rifiuta le cartelle "di sistema", come la cartella Home stessa o quelle dei programmi.
 const TIPI = [{ description: 'Documento Branch (markdown)', accept: { 'text/markdown': ['.md'] } }];
 
 function incorniciata(): boolean {
@@ -38,7 +40,7 @@ export function spiegaModo(): string {
 export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
   if (salvataggioDirettoDisponibile()) {
     try {
-      const [h] = await (window as any).showOpenFilePicker({ types: TIPI, excludeAcceptAllOption: false });
+      const [h] = await (window as any).showOpenFilePicker({ types: TIPI, excludeAcceptAllOption: false, startIn: 'documents', id: 'branch' });
       const f: File = await h.getFile();
       return { testo: await f.text(), posto: { nome: f.name, maniglia: h } };
     } catch (e: any) {
@@ -75,7 +77,7 @@ export async function salva(posto: Posto | null, testo: string): Promise<{ posto
 export async function salvaConNome(testo: string, nome: string): Promise<{ posto: Posto; modo: Modo } | null> {
   if (salvataggioDirettoDisponibile()) {
     try {
-      const h = await (window as any).showSaveFilePicker({ suggestedName: nome, types: TIPI });
+      const h = await (window as any).showSaveFilePicker({ suggestedName: nome, types: TIPI, startIn: 'documents', id: 'branch' });
       const w = await h.createWritable();
       await w.write(testo);
       await w.close();
