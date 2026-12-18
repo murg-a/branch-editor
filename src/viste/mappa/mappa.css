@@ -105,3 +105,11 @@
 .fondo-tronco { flex: 1 1 auto; min-height: 96px; margin-bottom: -96px; }
 .fondo-segno { height: 56px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--filetto); border-radius: var(--g-raggio); color: var(--tenue); font-size: 12px; }
 .fondo-tronco.bersaglio .fondo-segno { border-color: var(--accento); color: var(--accento); background: color-mix(in srgb, var(--accento) 8%, transparent); }
+
+/* Ricerca aperta: ciò che non c'entra si attenua, ciò che è trovato ha un segno d'accento. */
+.mappa.cercando .attenuato { opacity: 0.28; }
+.mappa.cercando .riga-titolo.attenuato { opacity: 0.45; }
+.mappa.cercando .tronco-vuoto { opacity: 0.28; }
+.mappa.cercando .tronco.trovato::before { content: ''; position: absolute; left: -6px; top: 6px; bottom: 6px; width: 3px; border-radius: 2px; background: var(--accento); }
+.mappa.cercando .ramo.trovato { border-color: color-mix(in srgb, var(--accento) 60%, var(--filetto)); }
+.mappa.cercando .riga-titolo.trovato .etichetta-titolo { color: var(--accento); }

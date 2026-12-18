@@ -42,7 +42,9 @@ export type Comando =
   | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string }
   /** Sposta un titolo con tutto il suo capitolo prima di un altro titolo (null = in fondo). Solo dall'Indice. */
   | { nome: 'SpostaCapitolo'; titolo: Id; prima: Id | null }
-  | { nome: 'SostituisciDocumento'; documento: Documento };
+  | { nome: 'SostituisciDocumento'; documento: Documento }
+  /** Molti testi cambiati insieme (Sostituisci tutto della ricerca): un solo passo di annulla. */
+  | { nome: 'SostituisciTesti'; cambi: readonly { elemento: Id; paragrafo?: Id; dove: 'centro' | 'titolo' | 'alternativa' | 'attesa'; testo: string }[] };
 
 /**
  * Dove va un paragrafo spostato:
@@ -206,6 +208,21 @@ export class Nucleo {
     switch (c.nome) {
       case 'SostituisciDocumento':
         return [c.documento, undefined];
+
+      case 'SostituisciTesti': {
+        if (c.cambi.length === 0) rifiuta('niente da sostituire');
+        let nuovo = d;
+        for (const x of c.cambi) {
+          const passo: Comando =
+            x.dove === 'titolo'
+              ? { nome: 'ScriviTitolo', titolo: x.elemento, testo: x.testo }
+              : x.dove === 'attesa'
+                ? { nome: 'ScriviInAttesa', paragrafo: x.paragrafo ?? x.elemento, testo: x.testo }
+                : { nome: 'ScriviTesto', riga: x.elemento, paragrafo: x.paragrafo, testo: x.testo };
+          nuovo = this.applica(nuovo, passo)[0];
+        }
+        return [nuovo, undefined];
+      }
 
       case 'CambiaTipo': {
         // Il testo con i nuovi segni (es. "- " degli elenchi, "# " dei titoli) lo prepara la vista:

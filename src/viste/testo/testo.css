@@ -238,3 +238,11 @@
   .riga .anteprima { order: 3; }
 }
 
+
+/* Ricerca: punti trovati nel foglio e nelle alternative aperte accanto. */
+.editor-branch .trovato, .segni-anteprima mark.trovato { background: color-mix(in srgb, var(--accento) 22%, transparent); color: inherit; border-radius: 2px; }
+.editor-branch .trovato.attuale, .segni-anteprima mark.attuale { background: color-mix(in srgb, var(--accento) 48%, transparent); box-shadow: 0 0 0 1px var(--accento); }
+.campo-anteprima { position: relative; }
+.campo-anteprima textarea { position: relative; }
+.segni-anteprima { position: absolute; inset: 0; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; font: inherit; }
+.segni-anteprima.grezzo { font: var(--mono-em)/1.75 var(--carattere-mono); white-space: pre; }

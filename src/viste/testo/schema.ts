@@ -18,6 +18,10 @@ export interface Anteprima {
   /** Posto nella riga, contando da sinistra (il centro vuoto conta come un posto). */
   posizione: number;
   totale: number;
+  /** Ricerca aperta: i punti trovati nel testo dell'alternativa (posizioni nel markdown). */
+  segni?: [number, number][];
+  /** Quale dei segni è il risultato di adesso. */
+  attuale?: number;
 }
 
 /** Azioni che i margini delle righe chiedono alla vista (che le trasforma in comandi). */
@@ -217,6 +221,7 @@ class VistaRiga implements NodeView {
       if (document.activeElement !== area && area.value !== ant.testo) area.value = ant.testo;
       (el.querySelector('.intestazione-anteprima .etichetta') as HTMLElement).textContent = etichetta(ant);
       cresci(area);
+      disegnaSegni(el.querySelector('.segni-anteprima') as HTMLElement, area, ant);
       return;
     }
     const testa = document.createElement('div');
@@ -246,7 +251,16 @@ class VistaRiga implements NodeView {
     t.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.azioni.chiudiAnteprima(this.node.attrs.id);
     });
-    el.replaceChildren(testa, t, piede);
+    // Sotto l'area, una copia trasparente del testo con i punti trovati dalla ricerca evidenziati.
+    const campo = document.createElement('div');
+    campo.className = 'campo-anteprima';
+    const segni = document.createElement('div');
+    segni.className = 'segni-anteprima' + (ant.grezzo ? ' grezzo' : '');
+    segni.setAttribute('aria-hidden', 'true');
+    t.addEventListener('scroll', () => (segni.scrollLeft = t.scrollLeft));
+    campo.append(segni, t);
+    el.replaceChildren(testa, campo, piede);
+    disegnaSegni(segni, t, ant);
     requestAnimationFrame(() => cresci(t));
   }
 
@@ -349,6 +363,29 @@ const TRASFORMAZIONI: Record<string, [string, string, string][]> = {
   citazione: [['Slide', 'Citazione', 'fase 4']],
   immagine: [['Slide', 'Immagine con didascalia, solo immagine', 'fase 4']],
 };
+
+/** I punti trovati, disegnati sotto il testo dell'alternativa (che resta modificabile). */
+function disegnaSegni(el: HTMLElement | null, area: HTMLTextAreaElement, ant: Anteprima) {
+  if (!el) return;
+  const segni = ant.segni ?? [];
+  const firma = JSON.stringify([segni, ant.attuale, area.value === ant.testo]);
+  if (el.dataset.firma === firma) return;
+  el.dataset.firma = firma;
+  // Mentre si scrive nell'alternativa i punti vecchi non varrebbero più: si tolgono.
+  if (!segni.length || area.value !== ant.testo) return void el.replaceChildren();
+  const pezzi: globalThis.Node[] = [];
+  let i = 0;
+  segni.forEach(([a, b], k) => {
+    pezzi.push(document.createTextNode(ant.testo.slice(i, a)));
+    const m = document.createElement('mark');
+    m.className = 'trovato' + (k === ant.attuale ? ' attuale' : '');
+    m.textContent = ant.testo.slice(a, b);
+    pezzi.push(m);
+    i = b;
+  });
+  pezzi.push(document.createTextNode(ant.testo.slice(i) + '\n'));
+  el.replaceChildren(...pezzi);
+}
 
 function etichetta(a: Anteprima) {
   return `Alternativa ${a.posizione}/${a.totale}`;
