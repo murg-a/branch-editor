@@ -77,6 +77,14 @@
 .numerato .segno-voce { width: 2em; margin-left: -2em; }
 .riga.blocco-citazione .centro { padding-left: 1.2em; border-left: 1px solid var(--filetto); font-style: italic; }
 
+/* Codice: numeri di riga vicino al bordo sinistro del foglio, linee per ogni livello di rientro. */
+.riga.grezzo[data-tipo='codice'] .centro { position: relative; white-space: pre-wrap; overflow: visible; }
+.numero-riga {
+  position: absolute; left: calc(16px - var(--margine-foglio));
+  color: var(--tenue); opacity: .7; user-select: none; pointer-events: none;
+}
+.rientro { background-image: repeating-linear-gradient(to right, var(--filetto) 0 1px, transparent 1px 2ch); }
+
 /* Titoli richiudibili: il triangolo compare nel margine sinistro passando sul titolo. */
 .editor-branch .titolo { position: relative; }
 .piega { position: absolute; left: -28px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--tenue); opacity: 0; }

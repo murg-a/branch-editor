@@ -121,6 +121,8 @@ class ControlloreTesto {
         'Mod-Alt-2': () => this.cambiaTipoQui(2),
         'Mod-Alt-3': () => this.cambiaTipoQui(3),
         'Mod-Alt-c': () => this.cambiaTipoQui('codice'),
+        Tab: () => this.rientro(1),
+        'Shift-Tab': () => this.rientro(-1),
         'Mod-Shift-7': () => this.cambiaTipoQui('elenco-numerato'),
         'Mod-Shift-8': () => this.cambiaTipoQui('elenco'),
         'Mod-Shift-9': () => this.cambiaTipoQui('citazione'),
@@ -590,6 +592,42 @@ class ControlloreTesto {
     const verso = SCORCIATOIE_BLOCCO[r.node.textContent.slice(0, r.offset)];
     if (!verso) return false;
     return this.cambiaTipo(r.node.attrs.id, verso, scriviInLinea(iter(r.node.content.cut(r.offset))));
+  }
+
+  /** Tab e Maiusc+Tab nei blocchi di codice: rientro di 2 spazi (della riga o delle righe selezionate). */
+  private rientro(verso: 1 | -1): boolean {
+    const r = this.rigaCorrente();
+    const forma = r?.node.attrs.blocco as Forma | null;
+    if (!r || forma?.tipo !== 'codice') return false;
+    const { state } = this.editor;
+    const sel = state.selection;
+    if (sel.$to.index(0) !== r.indice) return true;
+    if (verso === 1 && sel.empty) {
+      this.editor.view.dispatch(state.tr.insertText('  '));
+      return true;
+    }
+    const inizioNodo = sel.$from.start();
+    const testo = r.node.textContent;
+    const da = sel.$from.parentOffset;
+    const a = sel.$to.parentOffset;
+    const inizi: number[] = [];
+    let i = testo.lastIndexOf('\n', da - 1) + 1;
+    for (;;) {
+      inizi.push(i);
+      const j = testo.indexOf('\n', i);
+      if (j < 0 || j >= a) break;
+      i = j + 1;
+    }
+    let tr = state.tr;
+    for (const k of inizi.reverse()) {
+      if (verso === 1) tr = tr.insertText('  ', inizioNodo + k);
+      else {
+        const togli = testo.startsWith('  ', k) ? 2 : testo[k] === ' ' ? 1 : 0;
+        if (togli) tr = tr.delete(inizioNodo + k, inizioNodo + k + togli);
+      }
+    }
+    if (tr.docChanged) this.editor.view.dispatch(tr);
+    return true;
   }
 
   // ---------------------------------------------------------------- incollare

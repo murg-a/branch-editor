@@ -255,6 +255,21 @@ const kCod = c.findIndex((x) => x.startsWith('codice:'));
 verifica('"```" e Invio fanno un blocco di codice (nel file tra ```)', kCod > 0 && c[kCod] === 'codice:```\nlet a = 1;\nb(a)\n```' && c[kCod + 1] === 'testo:Testo dopo il codice.', JSON.stringify(c[kCod]));
 const font = await page.evaluate(() => getComputedStyle(document.querySelector('.riga[data-tipo="codice"] .centro')).fontFamily);
 verifica('il codice è in Martian Mono, senza ``` a schermo', font.includes('Martian') && !(await page.textContent('.riga[data-tipo="codice"] .centro')).includes('```'), font);
+verifica('il codice ha i numeri di riga nel margine', (await page.locator('.riga[data-tipo="codice"] .numero-riga').allTextContents()).join() === '1,2');
+await page.click('.riga[data-tipo="codice"] .centro');
+// Seleziona tutte e due le righe del codice.
+await page.evaluate(() => {
+  const e = window.__branchEditor;
+  e.state.doc.forEach((n, off) => n.attrs.blocco?.tipo === 'codice' && e.commands.setTextSelection({ from: off + 2, to: off + n.nodeSize - 2 }));
+});
+await page.keyboard.press('Tab');
+c = await centri();
+verifica('Tab rientra le righe selezionate di 2 spazi', c.includes('codice:```\n  let a = 1;\n  b(a)\n```'), JSON.stringify(c.find((x) => x.startsWith('codice'))));
+verifica('si vedono le linee di rientro', (await page.locator('.riga[data-tipo="codice"] .rientro').count()) === 2);
+await foto('9-codice-rientro');
+await page.keyboard.press('Shift+Tab');
+c = await centri();
+verifica('Maiusc+Tab toglie il rientro', c.includes('codice:```\nlet a = 1;\nb(a)\n```'));
 await page.click('.riga .centro >> text=Testo dopo il codice.');
 await page.keyboard.press('Home');
 await page.keyboard.press('Shift+End');

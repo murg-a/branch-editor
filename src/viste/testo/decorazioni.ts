@@ -1,5 +1,6 @@
 // Vista Testo · segni disegnati sopra il testo, che non fanno parte del testo:
 // - i pallini e i numeri delle voci degli elenchi (nel file sono "- " e "1. ");
+// - i numeri di riga e le linee di rientro nei blocchi di codice;
 // - il triangolo per richiudere un titolo, e le righe nascoste sotto un titolo chiuso.
 // Nessuno di questi segni cambia il documento: chiudere un titolo è uno stato della vista.
 
@@ -12,10 +13,39 @@ export const PIEGA = new PluginKey('piegatura');
 
 // ---------------------------------------------------------------- elenchi
 
+/** Codice: numero di riga nel margine e linee verticali per ogni livello di rientro (2 spazi). */
+function segniCodice(n: PMNode, off: number, out: Decoration[]) {
+  const testo = n.textContent;
+  let k = 1;
+  let i = 0;
+  for (;;) {
+    const numero = String(k);
+    out.push(
+      Decoration.widget(off + 1 + i, () => {
+        const s = document.createElement('span');
+        s.className = 'numero-riga';
+        s.textContent = numero;
+        s.contentEditable = 'false';
+        s.setAttribute('aria-hidden', 'true');
+        return s;
+      }, { side: -1, key: `n${numero}`, ignoreSelection: true }),
+    );
+    const j = testo.indexOf('\n', i);
+    const fine = j < 0 ? testo.length : j;
+    let spazi = 0;
+    while (i + spazi < fine && testo[i + spazi] === ' ') spazi++;
+    if (spazi >= 2) out.push(Decoration.inline(off + 1 + i, off + 1 + i + spazi - (spazi % 2), { class: 'rientro' }));
+    if (j < 0) break;
+    i = j + 1;
+    k++;
+  }
+}
+
 function segniElenchi(doc: PMNode): Decoration[] {
   const out: Decoration[] = [];
   doc.forEach((n, off) => {
     const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string } | null;
+    if (n.type.name === 'riga' && b?.tipo === 'codice') return segniCodice(n, off, out);
     if (n.type.name !== 'riga' || b?.tipo !== 'elenco') return;
     const testo = n.textContent;
     let k = 0;
