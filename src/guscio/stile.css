@@ -71,6 +71,9 @@ button:disabled { cursor: default; }
 .viste { display: flex; gap: 2px; }
 .barra-centro { display: flex; justify-content: center; }
 .barra-destra { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+/* Mentre si scrive la barra lascia il posto al testo (torna muovendo il mouse). */
+.scrivendo .barra { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; opacity: 0; background: transparent; }
+.scrivendo .barra:hover, .scrivendo .barra:focus-within { opacity: 1; background: var(--scrivania); }
 .conteggio { font-variant-numeric: tabular-nums; }
 .aa { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 
