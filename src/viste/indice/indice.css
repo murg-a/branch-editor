@@ -14,7 +14,9 @@
 .scheda-pannello:disabled { opacity: .55; }
 .chiudi-pannello { margin-left: auto; align-self: center; width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--tenue); }
 .chiudi-pannello:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
-.consiglio-giu:hover::after { bottom: auto; top: 30px; }
+.consiglio.consiglio-giu:hover::after { bottom: auto; top: 30px; }
+.scheda-pannello.consiglio:hover::after { left: 0; transform: none; text-transform: none; letter-spacing: 0; }
+.chiudi-pannello.consiglio:hover::after { left: auto; right: 0; transform: none; }
 
 .lista-indice { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1 1 0; }
 .riga-indice { display: flex; align-items: center; position: relative; padding-right: 8px; }

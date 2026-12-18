@@ -235,6 +235,35 @@ await pausa(300);
 const conElenco = await page.evaluate(() => { const r = [...document.querySelectorAll('.editor-branch > .riga')].find((x) => x.textContent.includes('uno')); return !!r?.querySelector('.azioni-riga .trasforma'); });
 verifica('un elenco puntato (anche attaccato a una frase) ha il ◇', conElenco);
 
+// Confronto: con l'alternativa di destra aperta, ‹ tiene il paragrafo al centro, › tiene l'alternativa.
+await page.keyboard.press('Escape');
+await page.click('.editor-branch > .riga:nth-child(1) .centro');
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+const sxAccesa = await page.$eval('.editor-branch > .riga:nth-child(1) .margine .freccia.sx', (b) => !b.disabled);
+verifica('nel confronto anche ‹ è attiva (senza alternative a sinistra)', sxAccesa);
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.sx');
+await pausa(150);
+let r1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('‹ tiene il paragrafo di sinistra e chiude il confronto', r1.centro.testo.startsWith('Primo') && !(await page.$('.editor-branch > .riga:nth-child(1).con-anteprima')));
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+r1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('› tiene l’alternativa di destra', r1.centro.testo.startsWith('Un’alternativa'), r1.centro.testo);
+
+// Mappa: ◂ ▸ si fermano ai bordi e si spengono.
+await page.keyboard.press('Control+2');
+await page.waitForSelector('.mappa-scorrimento');
+await pausa(300);
+const sinistra = 'button[aria-label="Scorri la mappa a sinistra"]';
+for (let i = 0; i < 6 && (await page.isEnabled(sinistra)); i++) await page.click(sinistra);
+const panBordo = await page.evaluate(() => document.querySelector('.fascia').getBoundingClientRect().left);
+verifica('◂ si spegne quando la mappa è al bordo', !(await page.isEnabled(sinistra)));
+await pausa(300);
+verifica('e la mappa non scatta', Math.abs(panBordo - (await page.evaluate(() => document.querySelector('.fascia').getBoundingClientRect().left))) < 1);
+
 verifica('nessun errore nella pagina', errori.length === 0, errori.join(' | '));
 await browser.close();
 console.log(tutto ? '\nTutte le prove dei pezzi 5 e 6 sono passate.' : '\nALCUNE PROVE NON SONO PASSATE.');

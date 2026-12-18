@@ -618,7 +618,14 @@ class ControlloreTesto implements ManigliaTesto {
 
   private freccia(riga: Id, lato: Lato) {
     this.nucleo.chiudiPasso();
-    if (this.anteprime.get(riga) === lato) {
+    const aperta = this.anteprime.get(riga);
+    if (aperta && aperta !== lato) {
+      // Confronto aperto, freccia verso il paragrafo al centro: si tiene quello e si chiude.
+      this.anteprime.delete(riga);
+      this.aggiornaAttributi(new Set([riga]));
+      return;
+    }
+    if (aperta === lato) {
       // Secondo clic: l'alternativa diventa tronco.
       this.anteprime.delete(riga);
       this.esegui({ nome: 'ScorriRiga', riga, lato }, 'testo-margine');

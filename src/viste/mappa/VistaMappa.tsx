@@ -9,7 +9,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProper
 import type { Comando, Destinazione, Lato, Nucleo } from '../../nucleo/comandi';
 import { livelloTitolo, type Documento, type Elemento, type Id, type Paragrafo, type Riga, type Titolo } from '../../nucleo/modello';
 import { numeraStruttura, testoLeggibile } from '../../nucleo/calcoli';
-import { GEOMETRIA, passoLaterale, zoomVicino, type Geometria, type StatoMappa, type Zoom } from './geometria';
+import { GEOMETRIA, ZOOM_MIN, passoLaterale, zoomVicino, type Geometria, type StatoMappa, type Zoom } from './geometria';
 import './mappa.css';
 
 export interface PropsVistaMappa {
@@ -123,7 +123,13 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
     [z, limiti, larghezza, TL, stato.panX, G, stretto],
   );
 
-  // I pulsanti ◂ ▸ della barra non sanno dove finiscono i rami: qui si riporta dentro i limiti.
+  // La barra deve sapere fin dove si scorre: così ◂ ▸ si fermano ai bordi (senza scatti) e si spengono.
+  const minPan = limitaPan(-1e9);
+  const maxPan = limitaPan(1e9);
+  useEffect(() => {
+    if (stato.limiti?.min !== minPan || stato.limiti?.max !== maxPan) cambia({ limiti: { min: minPan, max: maxPan } });
+  }, [minPan, maxPan, stato.limiti, cambia]);
+  // Se i limiti cambiano (zoom, rami tolti) la mappa si riporta dentro.
   useEffect(() => {
     const giusto = limitaPan(stato.panX);
     if (giusto !== stato.panX) cambia({ panX: giusto });
@@ -137,7 +143,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && (e.key === '+' || e.key === '=')) return e.preventDefault(), cambia({ zoom: zoomVicino(z, 1), panX: 0 });
       if (mod && e.key === '-') return e.preventDefault(), cambia({ zoom: zoomVicino(z, -1), panX: 0 });
-      if (mod && e.key === '0') return e.preventDefault(), cambia({ zoom: 25, panX: 0 });
+      if (mod && e.key === '0') return e.preventDefault(), cambia({ zoom: ZOOM_MIN, panX: 0 });
       if (scrive) return;
       if (mod && e.key.toLowerCase() === 'z') {
         e.preventDefault();
@@ -378,7 +384,7 @@ const RigaMappa = memo(function RigaMappa({
     const blocco = descriviBlocco(p);
     const corto = p.titoloScheda || taglia(testo, 3);
     return [
-      z > 25 && Math.abs(off) === 1 ? (
+      Math.abs(off) === 1 ? (
         <span key={p.id + '-s'} className="segno-ramo" aria-hidden="true" style={{ left: segnoLeft, width: Math.max(0, segnoW), top: G.segnoY, fontSize: G.segnoFs }}>
           {off === -1 ? '‹' : '›'}
         </span>
@@ -408,22 +414,8 @@ const RigaMappa = memo(function RigaMappa({
   if (!tr) {
     tronco = (
       <div className="tronco-vuoto" style={{ marginLeft: tLeft, width: tW, height: G.vuotoH }}>
-        {z >= 50 ? 'vuoto: qui manca ancora il paragrafo' : ''}
+        vuoto: qui manca ancora il paragrafo
       </div>
-    );
-  } else if (z === 25) {
-    const parole = leggibile(tr.testo).split(/\s+/).length;
-    tronco = (
-      <button
-        className={'tronco barra-tronco' + (scelto === tr.id ? ' scelto' : '')}
-        style={{ marginLeft: TL, width: G.Tw, height: tr.tipo === 'tabella' ? 12 : Math.max(5, Math.min(18, Math.round(parole / 3))) }}
-        draggable
-        onDragStart={azioni.inizia(tr.id)}
-        onDragEnd={azioni.fine}
-        onClick={() => azioni.scegli(tr.id)}
-        onDoubleClick={() => azioni.apri(tr.id)}
-        aria-label={'Tronco: ' + primaFrase(leggibile(tr.testo))}
-      />
     );
   } else {
     const testo = leggibile(tr.testo);

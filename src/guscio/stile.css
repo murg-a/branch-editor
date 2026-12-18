@@ -184,3 +184,6 @@ button:disabled { cursor: default; }
 .esci-concentrazione:hover { color: var(--inchiostro); background: color-mix(in srgb, var(--tenue) 14%, transparent); }
 .concentrazione.scrivendo .esci-concentrazione { opacity: 0; }
 .paragrafo-segno.testo-segno { font-size: 17px; font-weight: 700; }
+/* I suggerimenti dei pulsanti sul bordo dello schermo non escono dalla finestra. */
+.barra-sinistra > .consiglio:first-child:hover::after { left: 0; transform: none; }
+.barra-destra > .consiglio:last-child:hover::after { left: auto; right: 0; transform: none; }

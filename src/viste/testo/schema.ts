@@ -177,14 +177,18 @@ class VistaRiga implements NodeView {
       this.firma = firma;
       const voci: HTMLElement[] = [];
       if (conAlternative) {
-        const sx = bottone('‹', 'Alternativa a sinistra (Alt+←): 1° clic la mostra accanto, 2° clic la porta al centro', () => this.azioni.freccia(a.id, 'sinistra'), 'freccia sx' + (ant?.lato === 'sinistra' ? ' attivo' : ''));
-        sx.disabled = a.nSx === 0;
+        // Con il confronto aperto le due frecce scelgono quale dei due paragrafi tenere al centro:
+        // quella verso l'alternativa la porta al centro, l'altra tiene il paragrafo di adesso.
+        const titoloSx = ant?.lato === 'sinistra' ? 'Tieni l’alternativa di sinistra: va al centro (Alt+←)' : ant?.lato === 'destra' ? 'Tieni il paragrafo di sinistra (quello al centro) e chiudi il confronto (Alt+←)' : 'Alternativa a sinistra (Alt+←): 1° clic la mostra accanto, 2° clic la porta al centro';
+        const sx = bottone('‹', titoloSx, () => this.azioni.freccia(a.id, 'sinistra'), 'freccia sx' + (ant?.lato === 'sinistra' ? ' attivo' : ''));
+        sx.disabled = a.nSx === 0 && ant?.lato !== 'destra';
         const pos = document.createElement('span');
         pos.className = 'posizione';
         pos.textContent = `${a.pos}/${a.tot}`;
         pos.title = `Paragrafo ${a.pos} di ${a.tot} in questa riga`;
-        const dx = bottone('›', 'Alternativa a destra (Alt+→): 1° clic la mostra accanto, 2° clic la porta al centro', () => this.azioni.freccia(a.id, 'destra'), 'freccia dx' + (ant?.lato === 'destra' ? ' attivo' : ''));
-        dx.disabled = a.nDx === 0;
+        const titoloDx = ant?.lato === 'destra' ? 'Tieni l’alternativa di destra: va al centro (Alt+→)' : ant?.lato === 'sinistra' ? 'Tieni il paragrafo di destra (quello al centro) e chiudi il confronto (Alt+→)' : 'Alternativa a destra (Alt+→): 1° clic la mostra accanto, 2° clic la porta al centro';
+        const dx = bottone('›', titoloDx, () => this.azioni.freccia(a.id, 'destra'), 'freccia dx' + (ant?.lato === 'destra' ? ' attivo' : ''));
+        dx.disabled = a.nDx === 0 && ant?.lato !== 'sinistra';
         voci.push(sx, pos, dx);
         if (a.tot > 3) voci.push(bottone('≡', 'Scegli quale paragrafo della riga mettere al centro', () => this.menu(), 'scegli'));
       }
