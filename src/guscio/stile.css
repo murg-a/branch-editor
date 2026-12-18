@@ -67,7 +67,7 @@ button:disabled { cursor: default; }
 .vista-mappa .scorrimento { overflow: hidden; }
 /* Il testo sfuma prima di arrivare alla barra. */
 .sfumatura { position: absolute; left: 0; right: 16px; bottom: 0; height: 36px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in srgb, var(--scrivania) 0%, transparent), var(--scrivania)); }
-.vista-mappa .sfumatura { display: none; }
+.vista-mappa .sfumatura, .vista-testo .sfumatura { display: none; }
 
 /* ---- Barra in basso ---- */
 .barra { height: 48px; flex-shrink: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 16px 4px; background: var(--scrivania); font-size: 13px; }
@@ -144,7 +144,8 @@ button:disabled { cursor: default; }
   .barra-sinistra { gap: 0; }
   .viste .pulsante { gap: 0; padding: 0 6px; }
   .viste .pulsante > :not(svg) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .strumenti-mappa .divisore, .strumenti-mappa [aria-label='Vedi tutto'], .strumenti-mappa [aria-label='Torna al tronco'] { display: none; }
+  .strumenti-mappa .divisore, .strumenti-mappa [aria-label='Vedi tutto'], .strumenti-mappa [aria-label='Torna al tronco'],
+  .strumenti-mappa [aria-label^='Scorri la mappa'] { display: none; }
   .barra-destra .divisore { margin: 0 2px; }
   .strumenti-mappa .pulsante, .barra-destra .pulsante { min-width: 28px; padding: 0 4px; }
   .valore-zoom { width: 36px; }

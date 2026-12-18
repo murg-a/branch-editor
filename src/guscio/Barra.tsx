@@ -58,11 +58,11 @@ export function Barra(p: Props) {
         <nav aria-label="Viste" className="viste">
           <button className="pulsante consiglio" data-consiglio="Testo · Ctrl+1" aria-pressed={p.vista === 'testo'} onClick={() => p.cambiaVista('testo')}>
             <IconaTesto />
-            {p.vista === 'testo' ? 'Testo' : <span className="solo-lettori">Testo</span>}
+            <span className={p.vista === 'testo' ? 'nome-vista' : 'solo-lettori'}>Testo</span>
           </button>
           <button className="pulsante consiglio" data-consiglio="Mappa · Ctrl+2" aria-pressed={p.vista === 'mappa'} onClick={() => p.cambiaVista('mappa')}>
             <IconaMappa />
-            {p.vista === 'mappa' ? 'Mappa' : <span className="solo-lettori">Mappa</span>}
+            <span className={p.vista === 'mappa' ? 'nome-vista' : 'solo-lettori'}>Mappa</span>
           </button>
           <button className="pulsante consiglio" data-consiglio="Slide · arriva con la fase 4" aria-label="Slide" disabled>
             <IconaSlide />

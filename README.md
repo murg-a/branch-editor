@@ -12,6 +12,7 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | 3. Scrittura completa | Barra di formattazione sulla selezione (grassetto, corsivo, barrato, codice, link), titoli, elenchi e citazioni senza segni, markdown digitato, incolla più paragrafi, titoli richiudibili, + fuori dal foglio, ◇ trasformabile, zoom del foglio | fatto |
 | 4. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | fatto |
 | 5. Indice e comandi | Pannello Indice (vai, richiudi, trascina un capitolo intero), Struttura § (numeri e segni del markdown), concentrazione, elenco dei comandi Ctrl+K | fatto |
+| 6. Rifinitura | Menu del clic destro dentro lo schermo, sfumatura in fondo nel colore del foglio, telefono (‹ › sotto il paragrafo, barra della Mappa che ci sta), monospazio della Struttura | fatto |
 
 ## Fase 0 (prova tecnica, conclusa)
 

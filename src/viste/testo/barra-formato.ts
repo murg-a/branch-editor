@@ -321,11 +321,17 @@ export class MenuContestuale {
     m.append(nota);
     this.contenitore.append(m);
     // Posizione: dove si è cliccato, dentro la finestra.
+    // Il limite in basso è l'area di lavoro (sopra la barra), non la finestra intera; se il menu
+    // non ci sta neanche spostato in su, si accorcia e scorre.
     const box = this.contenitore.getBoundingClientRect();
+    const area = (this.contenitore.closest('.scorrimento') as HTMLElement | null)?.getBoundingClientRect();
+    const alto = Math.max(8, area?.top ?? 0) + 8;
+    const basso = Math.min(window.innerHeight, area?.bottom ?? window.innerHeight) - 8;
+    m.style.maxHeight = basso - alto + 'px';
     const x = Math.min(e.clientX, window.innerWidth - m.offsetWidth - 8);
-    const y = Math.min(e.clientY, window.innerHeight - m.offsetHeight - 8);
+    const y = Math.max(alto, Math.min(e.clientY, basso - m.offsetHeight));
     m.style.left = x - box.left + 'px';
-    m.style.top = Math.max(8, y) - box.top + 'px';
+    m.style.top = y - box.top + 'px';
     this.el = m;
     setTimeout(() => {
       document.addEventListener('mousedown', this.via, true);

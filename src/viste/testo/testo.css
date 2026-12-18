@@ -98,7 +98,7 @@
 .conta-piegati { margin-left: 12px; font: 400 12px/1 var(--carattere-ui); color: var(--tenue); user-select: none; vertical-align: middle; }
 
 /* Il menu del clic destro. */
-.menu-contestuale { position: absolute; z-index: 40; width: 280px; padding: 8px 0; font: 400 13px/1 var(--carattere-ui); color: var(--inchiostro); }
+.menu-contestuale { position: absolute; z-index: 40; width: 280px; padding: 8px 0; overflow-y: auto; overscroll-behavior: contain; font: 400 13px/1 var(--carattere-ui); color: var(--inchiostro); }
 .menu-contestuale .voce { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 16px 0 12px; text-align: left; }
 .menu-contestuale .voce:hover:not(:disabled) { background: color-mix(in srgb, var(--tenue) 13%, transparent); }
 .menu-contestuale .voce:disabled { color: var(--tenue); opacity: .6; }
@@ -207,7 +207,8 @@
 }
 /* Monospazio facoltativo (Aa › Testo): tutto il foglio in Martian Mono, un po' più piccolo. */
 .struttura.mono .editor-branch, .struttura.mono .editor-branch .titolo { font-family: var(--carattere-mono); }
-.struttura.mono .foglio { font-size: calc(var(--testo) * .78); }
+.struttura.mono .editor-branch { font-size: calc(var(--mono-em) * 1.08); }
+.struttura.mono .editor-branch code, .struttura.mono .riga.grezzo .centro { font-size: 1em; }
 @media (max-width: 700px) {
   .struttura .editor-branch > .riga[data-num]::before, .struttura .editor-branch > .titolo[data-num]::after { display: none; }
 }
@@ -218,4 +219,24 @@
 .concentrazione .riga .azioni-riga { display: none; }
 @media (prefers-reduced-motion: reduce) {
   .concentrazione .editor-branch > * { transition: none !important; }
+}
+
+/* Rifinitura (pezzo 6) */
+.riga .margine button.attivo:disabled { opacity: 1; }
+@media (max-width: 700px) {
+  /* Sul telefono ‹ 2/3 › va sotto il paragrafo, non sopra. */
+  .riga { display: flex; flex-direction: column; }
+  .riga .corpo-riga { order: 1; }
+  .riga .margine { order: 2; }
+  .riga .anteprima { order: 3; }
+}
+/* Il testo sfuma prima della barra dentro il foglio, nel colore del foglio (prima la sfumatura
+   era del colore della scrivania e sporcava il fondo del foglio). */
+.foglio::after {
+  content: ''; display: block; position: sticky; bottom: 0; height: 40px; pointer-events: none;
+  margin: 0 calc(-1 * var(--margine-foglio)) -40px;
+  background: linear-gradient(to bottom, color-mix(in srgb, var(--foglio) 0%, transparent), var(--foglio));
+}
+@media (max-width: 700px) {
+  .foglio::after { margin: 0 -24px -40px -32px; }
 }
