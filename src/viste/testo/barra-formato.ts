@@ -17,7 +17,7 @@ const SEGNI: [Segno, string, string][] = [
   ['bold', 'G', 'Grassetto · Ctrl+B'],
   ['italic', 'C', 'Corsivo · Ctrl+I'],
   ['strike', 'ab', 'Barrato · Ctrl+Maiusc+X'],
-  ['code', '{ }', 'Codice · Ctrl+E'],
+  ['code', '{ }', 'Monospazio nella frase: parole scritte come codice · Ctrl+E'],
 ];
 
 const TIPI: [Destinazione, string, string][] = [
@@ -28,7 +28,7 @@ const TIPI: [Destinazione, string, string][] = [
   ['elenco', '•', 'Elenco puntato · Ctrl+Maiusc+8'],
   ['elenco-numerato', '1.', 'Elenco numerato · Ctrl+Maiusc+7'],
   ['citazione', '“', 'Citazione · Ctrl+Maiusc+9'],
-  ['codice', 'Codice', 'Blocco di codice, in monospazio · Ctrl+Alt+C'],
+  ['codice', 'Blocco codice', 'Tutto il paragrafo diventa un blocco di codice, con i numeri di riga · Ctrl+Alt+C'],
 ];
 
 const ICONA_LINK =
@@ -39,6 +39,7 @@ export class BarraFormato {
   private pulsanti = new Map<string, HTMLButtonElement>();
   private campo: HTMLInputElement;
   private modoLink = false;
+  private trascina = false;
   private smetti: () => void;
 
   constructor(
@@ -86,6 +87,19 @@ export class BarraFormato {
     g.append(this.campo, togli);
 
     contenitore.append(this.el);
+    // Mentre si trascina il mouse per selezionare la barra non compare: arriva al rilascio.
+    const giu = (e: MouseEvent) => {
+      if (e.button !== 0 || this.el.contains(e.target as Node)) return;
+      this.trascina = true;
+      this.el.hidden = true;
+    };
+    const su = () => {
+      if (!this.trascina) return;
+      this.trascina = false;
+      requestAnimationFrame(() => this.aggiorna());
+    };
+    editor.view.dom.addEventListener('mousedown', giu);
+    window.addEventListener('mouseup', su);
     const aggiorna = () => this.aggiorna();
     editor.on('selectionUpdate', aggiorna);
     editor.on('transaction', aggiorna);
@@ -99,6 +113,8 @@ export class BarraFormato {
       editor.off('focus', aggiorna);
       editor.off('blur', aggiorna);
       window.removeEventListener('resize', scorri);
+      editor.view.dom.removeEventListener('mousedown', giu);
+      window.removeEventListener('mouseup', su);
     };
   }
 
@@ -167,7 +183,7 @@ export class BarraFormato {
   private aggiorna() {
     const { state, view } = this.editor;
     const sel = state.selection;
-    const attiva = this.modoLink || (this.editor.isFocused && !sel.empty && sel.$from.depth >= 1);
+    const attiva = this.modoLink || (!this.trascina && this.editor.isFocused && !sel.empty && sel.$from.depth >= 1);
     if (!attiva) {
       this.el.hidden = true;
       return;
@@ -273,7 +289,7 @@ export class MenuContestuale {
       segno('bold', 'Grassetto', 'Ctrl+B'),
       segno('italic', 'Corsivo', 'Ctrl+I'),
       segno('strike', 'Barrato', 'Ctrl+Maiusc+X'),
-      segno('code', 'Codice nella riga', 'Ctrl+E'),
+      segno('code', 'Monospazio nella frase', 'Ctrl+E'),
       { etichetta: 'Link…', spenta: sel.empty || grezzo, attiva: ed.isActive('link'), fa: () => this.azioni.link() },
       '-',
       blocco('testo', 'Paragrafo', 'Ctrl+Alt+0'),
@@ -321,11 +337,17 @@ export class MenuContestuale {
     m.append(nota);
     this.contenitore.append(m);
     // Posizione: dove si è cliccato, dentro la finestra.
+    // Il limite in basso è l'area di lavoro (sopra la barra), non la finestra intera; se il menu
+    // non ci sta neanche spostato in su, si accorcia e scorre.
     const box = this.contenitore.getBoundingClientRect();
+    const area = (this.contenitore.closest('.scorrimento') as HTMLElement | null)?.getBoundingClientRect();
+    const alto = Math.max(8, area?.top ?? 0) + 8;
+    const basso = Math.min(window.innerHeight, area?.bottom ?? window.innerHeight) - 8;
+    m.style.maxHeight = basso - alto + 'px';
     const x = Math.min(e.clientX, window.innerWidth - m.offsetWidth - 8);
-    const y = Math.min(e.clientY, window.innerHeight - m.offsetHeight - 8);
+    const y = Math.max(alto, Math.min(e.clientY, basso - m.offsetHeight));
     m.style.left = x - box.left + 'px';
-    m.style.top = Math.max(8, y) - box.top + 'px';
+    m.style.top = y - box.top + 'px';
     this.el = m;
     setTimeout(() => {
       document.addEventListener('mousedown', this.via, true);

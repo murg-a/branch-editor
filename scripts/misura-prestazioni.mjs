@@ -84,7 +84,7 @@ const scorri = async (passi, dx, dy) => {
 };
 const giu = await scorri(120, 0, 80);
 const lato = await scorri(60, 60, 0);
-// Rimpicciolisci al minimo (25%): tutte le schede visibili insieme, caso peggiore.
+// Rimpicciolisci al minimo (40%, il livello più piccolo): tutte le schede visibili insieme, caso peggiore.
 await page.evaluate(() => (window.__branchFps = null));
 for (let i = 0; i < 6 && (await page.isEnabled('button[aria-label="Riduci"]')); i++) await page.click('button[aria-label="Riduci"]');
 await page.waitForTimeout(300);
@@ -93,5 +93,5 @@ const lontano = await scorri(120, 0, 80);
 console.log('Mappa aperta in', aperturaMappa, 'ms');
 console.log('Mappa – scorrimento verticale:', giu);
 console.log('Mappa – scorrimento laterale:', lato);
-console.log(`Mappa – zoom 25% (${visibili} schede a schermo):`, lontano);
+console.log(`Mappa – zoom minimo (${visibili} schede a schermo):`, lontano);
 await browser.close();

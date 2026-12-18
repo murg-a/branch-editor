@@ -144,7 +144,8 @@ button:disabled { cursor: default; }
   .barra-sinistra { gap: 0; }
   .viste .pulsante { gap: 0; padding: 0 6px; }
   .viste .pulsante > :not(svg) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-  .strumenti-mappa .divisore, .strumenti-mappa [aria-label='Vedi tutto'], .strumenti-mappa [aria-label='Torna al tronco'] { display: none; }
+  .strumenti-mappa .divisore, .strumenti-mappa [aria-label='Vedi tutto'], .strumenti-mappa [aria-label='Torna al tronco'],
+  .strumenti-mappa [aria-label^='Scorri la mappa'] { display: none; }
   .barra-destra .divisore { margin: 0 2px; }
   .strumenti-mappa .pulsante, .barra-destra .pulsante { min-width: 28px; padding: 0 4px; }
   .valore-zoom { width: 36px; }
@@ -183,3 +184,6 @@ button:disabled { cursor: default; }
 .esci-concentrazione:hover { color: var(--inchiostro); background: color-mix(in srgb, var(--tenue) 14%, transparent); }
 .concentrazione.scrivendo .esci-concentrazione { opacity: 0; }
 .paragrafo-segno.testo-segno { font-size: 17px; font-weight: 700; }
+/* I suggerimenti dei pulsanti sul bordo dello schermo non escono dalla finestra. */
+.barra-sinistra > .consiglio:first-child:hover::after { left: 0; transform: none; }
+.barra-destra > .consiglio:last-child:hover::after { left: auto; right: 0; transform: none; }

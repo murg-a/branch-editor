@@ -1,4 +1,4 @@
-// Pezzo 5: Indice, vista Struttura §, concentrazione, elenco dei comandi (Ctrl+K).
+// Pezzi 5 e 6: Indice, vista Struttura §, concentrazione, elenco dei comandi (Ctrl+K), rifiniture.
 // Si lancia con: npm run build && node scripts/prova-indice.mjs [cartella-foto]
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
@@ -182,7 +182,8 @@ await page.keyboard.press('Control+2');
 await page.waitForSelector('.mappa-scorrimento');
 await page.keyboard.press('Control+Backslash');
 await pausa();
-verifica('nella Mappa l’Indice si apre con un velo sopra la mappa', !!(await page.$('.velo-pannello')) && !!(await page.$('.pannello-indice')));
+const sinistraMappa = await page.$eval('.mappa-area', (m) => m.getBoundingClientRect().left);
+verifica('nella Mappa l’Indice non copre il tronco: la mappa si sposta a destra', !!(await page.$('.pannello-indice')) && sinistraMappa >= 240, String(sinistraMappa));
 await page.click('.voce-indice:has-text("Sviluppo")');
 await pausa(300);
 const y = await page.evaluate(() => [...document.querySelectorAll('.mappa-scorrimento .riga-titolo')].find((t) => t.textContent.includes('Sviluppo')).getBoundingClientRect().top);
@@ -192,7 +193,85 @@ await page.locator('.riga-indice:has-text("Sviluppo")').dragTo(page.locator('.ri
 await pausa(300);
 verifica('anche nella Mappa si trascina un capitolo intero', (await titoli())[0] === '# Sviluppo', (await titoli()).join(' | '));
 
+await page.keyboard.press('Control+Backslash');
+
+// 8. Rifinitura (pezzo 6)
+await page.keyboard.press('Control+1');
+await page.waitForSelector('.editor-branch');
+await page.evaluate((t) => window.__branchProva.carica(t), 'Primo paragrafo da selezionare con il mouse.\n\nSecondo paragrafo.\n');
+await pausa(300);
+const box = await page.$eval('.editor-branch > .riga .centro', (e) => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top + 10 }; });
+await page.mouse.move(box.x + 2, box.y);
+await page.mouse.down();
+await page.mouse.move(box.x + 120, box.y, { steps: 5 });
+await pausa();
+const durante = await page.$eval('.barra-formato', (b) => b.hidden).catch(() => true);
+await page.mouse.up();
+await pausa(150);
+const dopo = await page.$eval('.barra-formato', (b) => b.hidden).catch(() => true);
+verifica('la barra di formattazione compare solo quando si rilascia il mouse', durante === true && dopo === false, `durante: ${durante ? 'nascosta' : 'visibile'}, dopo: ${dopo ? 'nascosta' : 'visibile'}`);
+await page.keyboard.press('End');
+await page.hover('.editor-branch > .riga:nth-child(1) .centro');
+await page.click('.editor-branch > .riga:nth-child(1) .azioni-riga .piu');
+await pausa(200);
+await page.keyboard.type('Un’alternativa da cancellare.');
+await pausa(200);
+let righe1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('il + crea l’alternativa', righe1.destra.length === 1);
+await page.click('.anteprima:not([hidden]) .elimina');
+await pausa(200);
+righe1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('“Elimina” nell’anteprima cancella l’alternativa e resta un solo paragrafo', righe1.destra.length === 0 && righe1.sinistra.length === 0 && righe1.centro.testo.startsWith('Primo'));
+await page.keyboard.press('Control+z');
+await pausa(200);
+verifica('Ctrl+Z la riporta', (await page.evaluate(() => window.__branchNucleo.leggi().corpo[0].destra.length)) === 1);
+await page.click('.editor-branch > .riga:nth-child(2) .centro');
+await page.keyboard.press('End');
+await page.keyboard.press('Enter');
+await page.keyboard.type('- uno');
+await page.keyboard.press('Enter');
+await page.keyboard.type('due');
+await pausa(300);
+const conElenco = await page.evaluate(() => { const r = [...document.querySelectorAll('.editor-branch > .riga')].find((x) => x.textContent.includes('uno')); return !!r?.querySelector('.azioni-riga .trasforma'); });
+verifica('un elenco puntato (anche attaccato a una frase) ha il ◇', conElenco);
+
+// Confronto: con l'alternativa di destra aperta, ‹ tiene il paragrafo al centro, › tiene l'alternativa.
+await page.keyboard.press('Escape');
+await page.click('.editor-branch > .riga:nth-child(1) .centro');
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+const sxAccesa = await page.$eval('.editor-branch > .riga:nth-child(1) .margine .freccia.sx', (b) => !b.disabled);
+verifica('nel confronto anche ‹ è attiva (senza alternative a sinistra)', sxAccesa);
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.sx');
+await pausa(150);
+let r1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('‹ tiene il paragrafo di sinistra e chiude il confronto', r1.centro.testo.startsWith('Primo') && !(await page.$('.editor-branch > .riga:nth-child(1).con-anteprima')));
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+await page.click('.editor-branch > .riga:nth-child(1) .margine .freccia.dx');
+await pausa(150);
+r1 = await page.evaluate(() => window.__branchNucleo.leggi().corpo[0]);
+verifica('› tiene l’alternativa di destra', r1.centro.testo.startsWith('Un’alternativa'), r1.centro.testo);
+
+// Mappa: ◂ ▸ si fermano ai bordi e si spengono.
+await page.keyboard.press('Control+2');
+await page.waitForSelector('.mappa-scorrimento');
+await pausa(300);
+const sinistra = 'button[aria-label="Scorri la mappa a sinistra"]';
+for (let i = 0; i < 6 && (await page.isEnabled(sinistra)); i++) await page.click(sinistra);
+const panBordo = await page.evaluate(() => document.querySelector('.fascia').getBoundingClientRect().left);
+verifica('◂ si spegne quando la mappa è al bordo', !(await page.isEnabled(sinistra)));
+await pausa(300);
+verifica('e la mappa non scatta', Math.abs(panBordo - (await page.evaluate(() => document.querySelector('.fascia').getBoundingClientRect().left))) < 1);
+
+// Mappa: un'alternativa lasciata nello spazio sotto il testo va in fondo al tronco.
+const nPrima = await page.evaluate(() => window.__branchNucleo.leggi().corpo.length);
+await page.locator('.riga-mappa .ramo').first().dragTo(page.locator('.fondo-tronco'), { targetPosition: { x: 400, y: 30 } });
+await pausa(300);
+const fondo = await page.evaluate(() => { const c = window.__branchNucleo.leggi().corpo; return { n: c.length, ultimo: c.at(-1).centro?.testo ?? '' }; });
+verifica('nella Mappa un’alternativa lasciata sotto il testo va in fondo al tronco', fondo.n === nPrima + 1 && fondo.ultimo.startsWith('Primo'), JSON.stringify(fondo));
+
 verifica('nessun errore nella pagina', errori.length === 0, errori.join(' | '));
 await browser.close();
-console.log(tutto ? '\nTutte le prove del pezzo 5 sono passate.' : '\nALCUNE PROVE NON SONO PASSATE.');
+console.log(tutto ? '\nTutte le prove dei pezzi 5 e 6 sono passate.' : '\nALCUNE PROVE NON SONO PASSATE.');
 process.exit(tutto ? 0 : 1);

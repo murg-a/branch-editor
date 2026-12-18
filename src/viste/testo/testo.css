@@ -98,7 +98,7 @@
 .conta-piegati { margin-left: 12px; font: 400 12px/1 var(--carattere-ui); color: var(--tenue); user-select: none; vertical-align: middle; }
 
 /* Il menu del clic destro. */
-.menu-contestuale { position: absolute; z-index: 40; width: 280px; padding: 8px 0; font: 400 13px/1 var(--carattere-ui); color: var(--inchiostro); }
+.menu-contestuale { position: absolute; z-index: 40; width: 280px; padding: 8px 0; overflow-y: auto; overscroll-behavior: contain; font: 400 13px/1 var(--carattere-ui); color: var(--inchiostro); }
 .menu-contestuale .voce { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 16px 0 12px; text-align: left; }
 .menu-contestuale .voce:hover:not(:disabled) { background: color-mix(in srgb, var(--tenue) 13%, transparent); }
 .menu-contestuale .voce:disabled { color: var(--tenue); opacity: .6; }
@@ -156,6 +156,7 @@
 .piede-anteprima button { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; color: var(--tenue); }
 .piede-anteprima button:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
 .piede-anteprima .al-centro { color: var(--accento); font-weight: 600; }
+.piede-anteprima .elimina { margin-left: auto; }
 .anteprima textarea {
   display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; overflow: hidden; padding: 0;
   font: inherit; color: var(--inchiostro);
@@ -164,7 +165,10 @@
 
 /* Finestra stretta: fuori dal foglio non c'è posto, il + torna nel margine accanto a ‹ ›. */
 @media (max-width: 900px) {
-  .riga .azioni-riga { display: none; }
+  /* Il ◇ resta, nel margine destro sotto ‹ ›; il + è già accanto a ‹ ›. */
+  .riga .azioni-riga { left: calc(100% + 14px); top: auto; bottom: 0; transform: none; }
+  .riga .azioni-riga .piu { display: none; }
+  .riga .azioni-riga:not(:has(.trasforma)) { display: none; }
   .riga .margine .piu { display: flex; opacity: 0; }
   .riga:hover .margine .piu, .riga:focus-within .margine .piu { opacity: 1; }
 }
@@ -177,6 +181,9 @@
   .riga:not(.con-alternative) .margine { display: none; }
   .riga:not(.con-alternative):focus-within .margine { display: flex; }
   .riga .margine .piu { opacity: 1; }
+  .riga .azioni-riga { position: static; flex-direction: row; justify-content: flex-end; order: 2; opacity: 1; }
+  .riga:not(:focus-within) .azioni-riga { display: none; }
+  .menu-trasforma { right: 0; top: auto; width: min(300px, 85vw); }
   .menu-alternative { left: auto; right: 0; width: min(320px, 85vw); }
   /* Sul telefono il confronto va in colonna: prima il centro, sotto l'alternativa. */
   .riga.con-anteprima { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
@@ -207,7 +214,8 @@
 }
 /* Monospazio facoltativo (Aa › Testo): tutto il foglio in Martian Mono, un po' più piccolo. */
 .struttura.mono .editor-branch, .struttura.mono .editor-branch .titolo { font-family: var(--carattere-mono); }
-.struttura.mono .foglio { font-size: calc(var(--testo) * .78); }
+.struttura.mono .editor-branch { font-size: calc(var(--mono-em) * 1.08); }
+.struttura.mono .editor-branch code, .struttura.mono .riga.grezzo .centro { font-size: 1em; }
 @media (max-width: 700px) {
   .struttura .editor-branch > .riga[data-num]::before, .struttura .editor-branch > .titolo[data-num]::after { display: none; }
 }
@@ -219,3 +227,14 @@
 @media (prefers-reduced-motion: reduce) {
   .concentrazione .editor-branch > * { transition: none !important; }
 }
+
+/* Rifinitura (pezzo 6) */
+.riga .margine button.attivo:disabled { opacity: 1; }
+@media (max-width: 700px) {
+  /* Sul telefono ‹ 2/3 › va sotto il paragrafo, non sopra. */
+  .riga { display: flex; flex-direction: column; }
+  .riga .corpo-riga { order: 1; }
+  .riga .margine { order: 2; }
+  .riga .anteprima { order: 3; }
+}
+

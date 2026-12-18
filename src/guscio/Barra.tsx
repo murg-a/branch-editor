@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, ZOOM_FOGLIO_MAX, ZOOM_FOGLIO_MIN, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
 import { IconaAttesa, IconaColonna, IconaIndice, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
-import { ZOOM, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
+import { ZOOM, ZOOM_MIN, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import type { TipoConteggio } from './preferenze';
 import { usaFuori } from './usaFuori';
 
@@ -58,11 +58,11 @@ export function Barra(p: Props) {
         <nav aria-label="Viste" className="viste">
           <button className="pulsante consiglio" data-consiglio="Testo · Ctrl+1" aria-pressed={p.vista === 'testo'} onClick={() => p.cambiaVista('testo')}>
             <IconaTesto />
-            {p.vista === 'testo' ? 'Testo' : <span className="solo-lettori">Testo</span>}
+            <span className={p.vista === 'testo' ? 'nome-vista' : 'solo-lettori'}>Testo</span>
           </button>
           <button className="pulsante consiglio" data-consiglio="Mappa · Ctrl+2" aria-pressed={p.vista === 'mappa'} onClick={() => p.cambiaVista('mappa')}>
             <IconaMappa />
-            {p.vista === 'mappa' ? 'Mappa' : <span className="solo-lettori">Mappa</span>}
+            <span className={p.vista === 'mappa' ? 'nome-vista' : 'solo-lettori'}>Mappa</span>
           </button>
           <button className="pulsante consiglio" data-consiglio="Slide · arriva con la fase 4" aria-label="Slide" disabled>
             <IconaSlide />
@@ -121,9 +121,11 @@ export function Barra(p: Props) {
 
 function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<StatoMappa>) => void }) {
   const passo = passoLaterale(m.zoom);
+  const lim = m.limiti ?? { min: -Infinity, max: Infinity };
+  const scorri = (dx: number) => cambia({ panX: Math.max(lim.min, Math.min(lim.max, m.panX + dx)) });
   return (
     <div className="barra-centro strumenti-mappa">
-      <button className="pulsante consiglio" data-consiglio="Riduci · Ctrl+−" aria-label="Riduci" disabled={m.zoom === 25} onClick={() => cambia({ zoom: zoomVicino(m.zoom, -1), panX: 0 })}>
+      <button className="pulsante consiglio" data-consiglio="Riduci · Ctrl+−" aria-label="Riduci" disabled={m.zoom === ZOOM_MIN} onClick={() => cambia({ zoom: zoomVicino(m.zoom, -1), panX: 0 })}>
         <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
           <path d="M1 6h10" />
         </svg>
@@ -137,7 +139,7 @@ function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<Stat
         </svg>
       </button>
       <span className="divisore" aria-hidden="true" />
-      <button className="pulsante consiglio" data-consiglio="Scorri a sinistra · ←" aria-label="Scorri la mappa a sinistra" onClick={() => cambia({ panX: m.panX + passo })}>
+      <button className="pulsante consiglio" data-consiglio="Scorri a sinistra · ←" aria-label="Scorri la mappa a sinistra" disabled={m.panX >= lim.max} onClick={() => scorri(passo)}>
         <svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M7 1L2 6l5 5" />
         </svg>
@@ -145,13 +147,13 @@ function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<Stat
       <button className="pulsante consiglio" data-consiglio="Torna al tronco · Home" aria-label="Torna al tronco" onClick={() => cambia({ panX: 0 })}>
         <IconaTronco />
       </button>
-      <button className="pulsante consiglio" data-consiglio="Scorri a destra · →" aria-label="Scorri la mappa a destra" onClick={() => cambia({ panX: m.panX - passo })}>
+      <button className="pulsante consiglio" data-consiglio="Scorri a destra · →" aria-label="Scorri la mappa a destra" disabled={m.panX <= lim.min} onClick={() => scorri(-passo)}>
         <svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
           <path d="M1 1l5 5-5 5" />
         </svg>
       </button>
       <span className="divisore" aria-hidden="true" />
-      <button className="pulsante consiglio" data-consiglio="Vedi tutto · Ctrl+0" aria-label="Vedi tutto" onClick={() => cambia({ zoom: 25, panX: 0 })}>
+      <button className="pulsante consiglio" data-consiglio="Vedi tutto · Ctrl+0" aria-label="Vedi tutto" onClick={() => cambia({ zoom: ZOOM_MIN, panX: 0 })}>
         <IconaTutto />
       </button>
     </div>

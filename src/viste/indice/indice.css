@@ -14,7 +14,9 @@
 .scheda-pannello:disabled { opacity: .55; }
 .chiudi-pannello { margin-left: auto; align-self: center; width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--tenue); }
 .chiudi-pannello:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
-.consiglio-giu:hover::after { bottom: auto; top: 30px; }
+.consiglio.consiglio-giu:hover::after { bottom: auto; top: 30px; }
+.scheda-pannello.consiglio:hover::after { left: 0; transform: none; text-transform: none; letter-spacing: 0; }
+.chiudi-pannello.consiglio:hover::after { left: auto; right: 0; transform: none; }
 
 .lista-indice { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1 1 0; }
 .riga-indice { display: flex; align-items: center; position: relative; padding-right: 8px; }
@@ -46,8 +48,11 @@ button.piega-indice:hover { color: var(--inchiostro); }
 .indice-vuoto kbd { font: 11px var(--carattere-mono); border: 1px solid var(--filetto); border-radius: 4px; padding: 0 4px; }
 .aiuto-indice { margin: 0; padding: 8px 16px 12px; color: var(--tenue); font-size: 11px; border-top: 1px solid var(--filetto); flex-shrink: 0; }
 
-/* Nella Mappa l'indice serve soprattutto a spostare i capitoli: un velo copre la mappa. */
-.velo-pannello { position: absolute; inset: 0; z-index: 11; background: color-mix(in srgb, var(--scrivania) 62%, transparent); }
+/* Nella Mappa l'Indice non copre il tronco: la mappa si sposta a destra e gli fa posto. */
+.vista-mappa .con-indice .scorrimento { left: 240px; }
+@media (max-width: 640px) {
+  .vista-mappa .con-indice .scorrimento { left: 0; }
+}
 
 @media (max-width: 640px) {
   .pannello { width: min(280px, 86vw); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); }
