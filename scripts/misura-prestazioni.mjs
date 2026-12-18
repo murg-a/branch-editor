@@ -70,9 +70,9 @@ console.log('Comandi strutturali a metà documento (ms fino al disegno):', tempi
 // Mappa
 t0 = Date.now();
 await page.click('nav.viste button:nth-child(2)');
-await page.waitForSelector('.scheda');
+await page.waitForSelector('.mappa .tronco');
 const aperturaMappa = Date.now() - t0;
-await page.mouse.move(700, 450);
+await page.mouse.move(500, 450);
 const scorri = async (passi, dx, dy) => {
   await page.evaluate(() => (window.__branchFps = null));
   for (let i = 0; i < passi; i++) {
@@ -86,9 +86,9 @@ const giu = await scorri(120, 0, 80);
 const lato = await scorri(60, 60, 0);
 // Rimpicciolisci al minimo (25%): tutte le schede visibili insieme, caso peggiore.
 await page.evaluate(() => (window.__branchFps = null));
-for (let i = 0; i < 12 && (await page.isEnabled('.react-flow__controls-zoomout')); i++) await page.click('.react-flow__controls-zoomout');
+for (let i = 0; i < 6 && (await page.isEnabled('button[aria-label="Riduci"]')); i++) await page.click('button[aria-label="Riduci"]');
 await page.waitForTimeout(300);
-const visibili = await page.locator('.scheda').count();
+const visibili = await page.locator('.mappa .tronco, .mappa .ramo').count();
 const lontano = await scorri(120, 0, 80);
 console.log('Mappa aperta in', aperturaMappa, 'ms');
 console.log('Mappa – scorrimento verticale:', giu);

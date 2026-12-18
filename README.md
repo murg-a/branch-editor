@@ -8,9 +8,9 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | Pezzo | Cosa porta | Stato |
 |---|---|---|
 | 1. Veste grafica e guscio | Caratteri (EB Garamond, Schibsted Grotesk, Martian Mono), tre temi, foglio, testata con menu del documento, barra in basso, Conteggi, Aa Aspetto | fatto |
-| 2. Scrittura completa | Formattazione, titoli, elenchi, citazioni, ≡, titoli comprimibili | da fare |
-| 3. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | da fare |
-| 4. Vista Mappa | Tronco sul foglio, rami in fila, zoom, trascinamento, In attesa | da fare |
+| 2. Vista Mappa (anticipata) | Tronco sulla fascia del foglio, rami in fila con ‹ › d'accento, zoom 20–120% (100% = testo intero), editor a comparsa, trascinamento, colonna In attesa | fatto |
+| 3. Scrittura completa | Formattazione, titoli, elenchi, citazioni, ≡, titoli comprimibili | da fare |
+| 4. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | da fare |
 | 5. Indice e comandi | Pannello Indice, Struttura §, concentrazione, Ctrl+K | da fare |
 
 ## Fase 0 (prova tecnica, conclusa)
@@ -32,13 +32,13 @@ Una cartella per modulo, con i nomi della specifica. Ogni modulo usa solo gli st
 ```
 src/
   nucleo/modello        documento = pila di titoli e righe; riga = sinistra[] + centro + destra[]
-  nucleo/comandi        i comandi (per ora 11 dei 37) + annulla/ripeti illimitato
+  nucleo/comandi        i comandi (per ora 16 dei 37) + annulla/ripeti illimitato
   nucleo/calcoli        conteggi del solo tronco, titolo del documento
   motori/traduttore-md  .md → documento → .md, con le riparazioni
   motori/temi           colori dei tre temi, caratteri, misure svizzere
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
   viste/testo           un solo editor Tiptap per tutto il documento
-  viste/mappa           React Flow: righe come file di schede, tronco dritto
+  viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
   guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa
 test/
   esempi/  rotti/       i 20 file .md di prova

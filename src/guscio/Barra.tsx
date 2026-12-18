@@ -4,7 +4,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
-import { IconaColonna, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto } from './icone';
+import { IconaAttesa, IconaColonna, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
+import { ZOOM, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import type { TipoConteggio } from './preferenze';
 import { usaFuori } from './usaFuori';
 
@@ -26,6 +27,8 @@ interface Props {
   cambiaConteggio: (c: TipoConteggio) => void;
   aspetto: Aspetto;
   cambiaAspetto: (a: Partial<Aspetto>) => void;
+  mappa: StatoMappa;
+  cambiaMappa: (s: Partial<StatoMappa>) => void;
 }
 
 export function Barra(p: Props) {
@@ -55,6 +58,9 @@ export function Barra(p: Props) {
         </nav>
       </div>
 
+      {p.vista === 'mappa' ? (
+        <StrumentiMappa m={p.mappa} cambia={p.cambiaMappa} />
+      ) : (
       <div className="barra-centro ancora-menu" ref={refConteggi}>
         <button className="pulsante conteggio consiglio" data-consiglio="Conteggi del testo principale" aria-expanded={aperto === 'conteggi'} onClick={() => alterna('conteggi')}>
           {ETICHETTE_CONTEGGIO[p.conteggio][1](p.conteggi[p.conteggio])}
@@ -72,14 +78,67 @@ export function Barra(p: Props) {
           </div>
         )}
       </div>
+      )}
 
       <div className="barra-destra ancora-menu" ref={refAspetto}>
+        {p.vista === 'mappa' && (
+          <button className="pulsante consiglio paragrafo-segno" data-consiglio="Numeri dei paragrafi (§)" aria-label="Numeri dei paragrafi" aria-pressed={p.mappa.struttura} onClick={() => p.cambiaMappa({ struttura: !p.mappa.struttura })}>
+            §
+          </button>
+        )}
         <button className="pulsante consiglio aa" data-consiglio="Aspetto" aria-label="Aspetto" aria-expanded={aperto === 'aspetto'} onClick={() => alterna('aspetto')}>
           Aa
         </button>
+        {p.vista === 'mappa' && (
+          <>
+            <span className="divisore" aria-hidden="true" />
+            <button className="pulsante consiglio" data-consiglio="Colonna In attesa" aria-label="Colonna In attesa" aria-pressed={p.mappa.attesa} onClick={() => p.cambiaMappa({ attesa: !p.mappa.attesa })}>
+              <IconaAttesa />
+            </button>
+          </>
+        )}
         {aperto === 'aspetto' && <FinestraAspetto aspetto={p.aspetto} cambia={p.cambiaAspetto} />}
       </div>
     </footer>
+  );
+}
+
+function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<StatoMappa>) => void }) {
+  const passo = passoLaterale(m.zoom);
+  return (
+    <div className="barra-centro strumenti-mappa">
+      <button className="pulsante consiglio" data-consiglio="Riduci · Ctrl+−" aria-label="Riduci" disabled={m.zoom === 25} onClick={() => cambia({ zoom: zoomVicino(m.zoom, -1), panX: 0 })}>
+        <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M1 6h10" />
+        </svg>
+      </button>
+      <span className="valore-zoom" aria-live="polite">
+        {etichettaZoom(m.zoom)}%
+      </span>
+      <button className="pulsante consiglio" data-consiglio="Ingrandisci · Ctrl++" aria-label="Ingrandisci" disabled={m.zoom === ZOOM[ZOOM.length - 1]} onClick={() => cambia({ zoom: zoomVicino(m.zoom, 1), panX: 0 })}>
+        <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
+          <path d="M1 6h10M6 1v10" />
+        </svg>
+      </button>
+      <span className="divisore" aria-hidden="true" />
+      <button className="pulsante consiglio" data-consiglio="Scorri a sinistra · ←" aria-label="Scorri la mappa a sinistra" onClick={() => cambia({ panX: m.panX + passo })}>
+        <svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M7 1L2 6l5 5" />
+        </svg>
+      </button>
+      <button className="pulsante consiglio" data-consiglio="Torna al tronco · Home" aria-label="Torna al tronco" onClick={() => cambia({ panX: 0 })}>
+        <IconaTronco />
+      </button>
+      <button className="pulsante consiglio" data-consiglio="Scorri a destra · →" aria-label="Scorri la mappa a destra" onClick={() => cambia({ panX: m.panX - passo })}>
+        <svg width="8" height="12" viewBox="0 0 8 12" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true">
+          <path d="M1 1l5 5-5 5" />
+        </svg>
+      </button>
+      <span className="divisore" aria-hidden="true" />
+      <button className="pulsante consiglio" data-consiglio="Vedi tutto · Ctrl+0" aria-label="Vedi tutto" onClick={() => cambia({ zoom: 25, panX: 0 })}>
+        <IconaTutto />
+      </button>
+    </div>
   );
 }
 

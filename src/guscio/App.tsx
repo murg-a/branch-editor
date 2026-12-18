@@ -10,6 +10,7 @@ import { variabiliCSS, type Aspetto } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import { VistaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
+import { STATO_MAPPA_INIZIALE, type StatoMappa } from '../viste/mappa/geometria';
 import { documentoDiProva } from './documento-prova';
 import { Testata, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
@@ -30,6 +31,9 @@ export function App() {
   const [doc, setDoc] = useState(() => nucleo.leggi());
   const [versione, setVersione] = useState(0); // cambia quando si apre un altro documento
   const [pref, setPref] = useState<Preferenze>(leggiPreferenze);
+  const [statoMappa, setStatoMappa] = useState<StatoMappa>(STATO_MAPPA_INIZIALE);
+  const scrivendo = usaScrittura(vista === 'testo');
+  const cambiaMappa = useCallback((s: Partial<StatoMappa>) => setStatoMappa((m) => ({ ...m, ...s })), []);
   const conteggi = useMemo(() => conteggiTronco(doc), [doc.corpo]);
   const modificato = useRef(false);
 
@@ -106,7 +110,7 @@ export function App() {
   };
 
   // Le prove automatiche caricano documenti senza passare dal menu.
-  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null) };
+  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null) };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -145,11 +149,11 @@ export function App() {
   const cambiaAspetto = useCallback((a: Partial<Aspetto>) => setPref((p) => ({ ...p, aspetto: { ...p.aspetto, ...a } })), []);
 
   return (
-    <div className={`app vista-${vista}`}>
+    <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} voci={voci} />
       <main className="area">
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
@@ -169,9 +173,46 @@ export function App() {
         cambiaConteggio={(c) => setPref((p) => ({ ...p, conteggio: c }))}
         aspetto={pref.aspetto}
         cambiaAspetto={cambiaAspetto}
+        mappa={statoMappa}
+        cambiaMappa={cambiaMappa}
       />
     </div>
   );
+}
+
+/** Mentre si scrive nel Testo la barra in basso si nasconde e lascia il posto al testo;
+ *  torna appena si muove il mouse, si tocca lo schermo o si preme Esc. */
+function usaScrittura(attiva: boolean): boolean {
+  const [scrivendo, setScrivendo] = useState(false);
+  useEffect(() => {
+    if (!attiva) {
+      setScrivendo(false);
+      return;
+    }
+    let x = -1;
+    let y = -1;
+    const tasto = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') return setScrivendo(false);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t?.closest('.ProseMirror') && (e.key.length === 1 || e.key === 'Enter' || e.key === 'Backspace')) setScrivendo(true);
+    };
+    const mouse = (e: MouseEvent) => {
+      if (x >= 0 && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 6) setScrivendo(false);
+      x = e.clientX;
+      y = e.clientY;
+    };
+    const tocco = () => setScrivendo(false);
+    window.addEventListener('keydown', tasto, true);
+    window.addEventListener('mousemove', mouse);
+    window.addEventListener('pointerdown', tocco);
+    return () => {
+      window.removeEventListener('keydown', tasto, true);
+      window.removeEventListener('mousemove', mouse);
+      window.removeEventListener('pointerdown', tocco);
+    };
+  }, [attiva]);
+  return scrivendo;
 }
 
 function nomeFile(titolo: string | null): string {

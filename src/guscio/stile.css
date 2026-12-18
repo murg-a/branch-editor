@@ -71,6 +71,9 @@ button:disabled { cursor: default; }
 .viste { display: flex; gap: 2px; }
 .barra-centro { display: flex; justify-content: center; }
 .barra-destra { display: flex; justify-content: flex-end; align-items: center; gap: 4px; }
+/* Mentre si scrive la barra lascia il posto al testo (torna muovendo il mouse). */
+.scrivendo .barra { position: absolute; left: 0; right: 0; bottom: 0; z-index: 5; opacity: 0; background: transparent; }
+.scrivendo .barra:hover, .scrivendo .barra:focus-within { opacity: 1; background: var(--scrivania); }
 .conteggio { font-variant-numeric: tabular-nums; }
 .aa { font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
 
@@ -114,4 +117,31 @@ button:disabled { cursor: default; }
 
 @media (prefers-reduced-motion: reduce) {
   .interruttore .manopola { transition: none; }
+}
+
+/* ---- Barra in basso, vista Mappa ---- */
+.strumenti-mappa { display: flex; align-items: center; gap: 2px; }
+.valore-zoom { width: 44px; text-align: center; font-variant-numeric: tabular-nums; color: var(--inchiostro); }
+.divisore { width: 1px; height: 14px; background: var(--filetto); margin: 0 8px; }
+.paragrafo-segno { font-size: 17px; font-weight: 700; }
+
+/* Schermi a sfioramento: niente suggerimenti al passaggio (resterebbero appesi). */
+@media (hover: none) {
+  .consiglio:hover::after { display: none; }
+}
+
+/* Telefono: barra più compatta. */
+@media (max-width: 640px) {
+  .testata { padding: 0 8px; }
+  .titolo-documento .marchio, .titolo-documento .marchio + .tenue { display: none; }
+  .barra { padding: 0 4px 4px; gap: 4px; }
+  .barra-sinistra { gap: 0; }
+  .viste .pulsante { gap: 0; padding: 0 6px; }
+  .viste .pulsante > :not(svg) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .strumenti-mappa .divisore, .strumenti-mappa [aria-label='Vedi tutto'], .strumenti-mappa [aria-label='Torna al tronco'] { display: none; }
+  .barra-destra .divisore { margin: 0 2px; }
+  .strumenti-mappa .pulsante, .barra-destra .pulsante { min-width: 28px; padding: 0 4px; }
+  .valore-zoom { width: 36px; }
+  .menu { width: min(260px, calc(100vw - 16px)); }
+  .aspetto { right: -4px; width: min(304px, calc(100vw - 16px)); }
 }

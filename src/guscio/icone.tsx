@@ -34,3 +34,20 @@ export const IconaColonna = ({ d }: { d: string }) => (
     <path d={d} />
   </svg>
 );
+export const IconaAttesa = () => (
+  <svg {...base}>
+    <rect x="1.5" y="2.5" width="13" height="11" />
+    <line x1="10.5" y1="2.5" x2="10.5" y2="13.5" />
+  </svg>
+);
+export const IconaTronco = () => (
+  <svg {...base}>
+    <path d="M6 1.5v13M10 1.5v13" />
+    <path d="M1.5 8h3M11.5 8h3" />
+  </svg>
+);
+export const IconaTutto = () => (
+  <svg {...base} width={14} height={14} viewBox="0 0 14 14">
+    <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
+  </svg>
+);

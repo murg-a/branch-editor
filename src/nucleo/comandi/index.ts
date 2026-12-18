@@ -5,6 +5,7 @@
 
 import {
   type Documento,
+  type ParagrafoInAttesa,
   type Elemento,
   type Id,
   type Paragrafo,
@@ -27,7 +28,21 @@ export type Comando =
   | { nome: 'MandaDiLato'; riga: Id; lato: Lato }
   | { nome: 'ScorriRiga'; riga: Id; lato: Lato }
   | { nome: 'PortaAlCentro'; riga: Id; paragrafo: Id }
+  /** Sposta un paragrafo di un posto nella sua riga; il posto del centro resta fermo. */
+  | { nome: 'RiordinaRiga'; riga: Id; paragrafo: Id; verso: Lato }
+  /** Porta un paragrafo (da una riga o da In attesa) in un'altra riga o in un punto nuovo del tronco. */
+  | { nome: 'SpostaParagrafo'; paragrafo: Id; verso: Destinazione }
+  | { nome: 'MettiInAttesa'; paragrafo: Id }
+  | { nome: 'ScriviInAttesa'; paragrafo: Id; testo: string }
+  | { nome: 'ImpostaTitoloScheda'; paragrafo: Id; titolo: string }
   | { nome: 'SostituisciDocumento'; documento: Documento };
+
+/**
+ * Dove va un paragrafo spostato:
+ * - in una riga, accanto al centro sul lato indicato (o al centro, se è vuoto e lato è 'centro');
+ * - in una riga nuova del tronco, dopo l'elemento indicato (null = all'inizio).
+ */
+export type Destinazione = { riga: Id; lato: Lato | 'centro' } | { dopo: Id | null };
 
 export type Esito =
   | { ok: true; /** codice dell'elemento o paragrafo creato, se c'è */ creato?: Id }
@@ -109,7 +124,8 @@ export class Nucleo {
       this.futuro = [];
       this.registraCodici(dopo);
     } else {
-      const chiave = c.nome === 'ScriviTesto' ? `t:${c.riga}:${c.paragrafo ?? 'c'}` : c.nome === 'ScriviTitolo' ? `h:${c.titolo}` : undefined;
+      const chiave =
+        c.nome === 'ScriviTesto' ? `t:${c.riga}:${c.paragrafo ?? 'c'}` : c.nome === 'ScriviTitolo' ? `h:${c.titolo}` : c.nome === 'ScriviInAttesa' ? `a:${c.paragrafo}` : c.nome === 'ImpostaTitoloScheda' ? `s:${c.paragrafo}` : undefined;
       const ultimo = this.passato[this.passato.length - 1];
       const ora = Date.now();
       if (chiave && ultimo && ultimo.chiave === chiave && ora - ultimo.tempo < UNIONE_MS) {
@@ -287,6 +303,100 @@ export class Nucleo {
         if (k < 0) rifiuta('paragrafo non trovato nella riga');
         return [conRiga(d, i, { ...r, sinistra: fila.slice(0, k), centro: fila[k], destra: fila.slice(k + 1) }), c.paragrafo];
       }
+
+      case 'RiordinaRiga': {
+        const [r, i] = riga(d, c.riga);
+        const c0 = r.sinistra.length;
+        const fila: (Paragrafo | null)[] = [...r.sinistra, r.centro, ...r.destra];
+        const k = fila.findIndex((p) => p?.id === c.paragrafo);
+        if (k < 0) rifiuta('paragrafo non trovato nella riga');
+        const j = k + (c.verso === 'sinistra' ? -1 : 1);
+        if (j < 0 || j >= fila.length) {
+          // Il centro spinto oltre il bordo lascia il suo posto vuoto (come "manda di lato").
+          if (k !== c0) rifiuta(c.verso === 'sinistra' ? 'è già il primo della riga' : 'è già l’ultimo della riga');
+          return this.applica(d, { nome: 'MandaDiLato', riga: c.riga, lato: c.verso });
+        }
+        [fila[k], fila[j]] = [fila[j], fila[k]];
+        return [conRiga(d, i, rigaDaFila(r, fila, c0)), undefined];
+      }
+
+      case 'ImpostaTitoloScheda': {
+        const t = c.titolo.trim();
+        const cambia = (p: Paragrafo): Paragrafo => {
+          if ((p.titoloScheda ?? '') === t) return p;
+          const { titoloScheda: _via, ...resto } = p;
+          return t ? { ...resto, titoloScheda: t } : resto;
+        };
+        const ka = d.attesa.findIndex((p) => p.id === c.paragrafo);
+        if (ka >= 0) {
+          const q = cambia(d.attesa[ka]);
+          if (q === d.attesa[ka]) return [d, undefined];
+          const attesa = d.attesa.slice();
+          attesa[ka] = q;
+          return [{ ...d, attesa }, undefined];
+        }
+        const [r, i] = rigaDelParagrafo(d, c.paragrafo);
+        const nuova = r.centro?.id === c.paragrafo ? (cambia(r.centro) === r.centro ? r : { ...r, centro: cambia(r.centro) }) : sostituisciParagrafo(r, c.paragrafo, cambia);
+        return [nuova === r ? d : conRiga(d, i, nuova), undefined];
+      }
+
+      case 'ScriviInAttesa': {
+        const k = d.attesa.findIndex((p) => p.id === c.paragrafo);
+        if (k < 0) rifiuta('paragrafo non trovato in attesa');
+        if (d.attesa[k].testo === c.testo) return [d, undefined];
+        const attesa = d.attesa.slice();
+        attesa[k] = { ...attesa[k], testo: c.testo };
+        return [{ ...d, attesa }, undefined];
+      }
+
+      case 'MettiInAttesa': {
+        const [senza, p] = togli(d, c.paragrafo);
+        if (!p.testo.trim()) rifiuta('un paragrafo vuoto non va in attesa');
+        if (d.attesa.some((x) => x.id === p.id)) return [d, undefined];
+        const { spazioDopo: _s, ...pulito } = p as ParagrafoInAttesa;
+        return [{ ...senza, attesa: [...senza.attesa, pulito] }, undefined];
+      }
+
+      case 'SpostaParagrafo': {
+        const v = c.verso;
+        // Lasciato dove già sta: nessun cambiamento.
+        if ('riga' in v) {
+          const dest = d.corpo.find((e) => e.id === v.riga);
+          if (!dest || dest.tipo !== 'riga') rifiuta('riga di destinazione non trovata');
+          const rd = dest as Riga;
+          if (v.lato === 'centro' && rd.centro?.id === c.paragrafo) return [d, undefined];
+          if (v.lato === 'sinistra' && rd.sinistra[rd.sinistra.length - 1]?.id === c.paragrafo) return [d, undefined];
+          if (v.lato === 'destra' && rd.destra[0]?.id === c.paragrafo) return [d, undefined];
+        }
+        const [senza, p0] = togli(d, c.paragrafo);
+        const { spazioDopo: _s, ...p } = p0 as ParagrafoInAttesa;
+        if ('riga' in v) {
+          const k = senza.corpo.findIndex((e) => e.id === v.riga);
+          if (k < 0) {
+            // La riga di destinazione era fatta solo di questo paragrafo: resta com'era.
+            return [d, undefined];
+          }
+          const r = senza.corpo[k] as Riga;
+          let nuova: Riga;
+          if (v.lato === 'centro') {
+            if (r.centro) rifiuta('il centro di questa riga è già occupato');
+            nuova = { ...r, centro: p };
+          } else nuova = v.lato === 'sinistra' ? { ...r, sinistra: [...r.sinistra, p] } : { ...r, destra: [p, ...r.destra] };
+          return [conRiga(senza, k, nuova), p.id];
+        }
+        // Riga nuova nel tronco.
+        let pos = 0;
+        if (v.dopo !== null) {
+          const k = d.corpo.findIndex((e) => e.id === v.dopo);
+          if (k < 0) rifiuta('punto di destinazione non trovato');
+          pos = k + 1;
+          // Se la riga d'origine (prima del punto) è sparita, il punto sale di uno.
+          const tolta = d.corpo.findIndex((e, n) => n < pos && !senza.corpo.some((x) => x.id === e.id));
+          if (tolta >= 0) pos--;
+        }
+        const nuova: Riga = { tipo: 'riga', id: nuovoId('r', this.usati), sinistra: [], centro: p, destra: [] };
+        return [inserisci(senza, pos, nuova), nuova.id];
+      }
     }
   }
 }
@@ -305,6 +415,45 @@ function riga(d: Documento, id: Id): [Riga, number] {
   const e = d.corpo[i];
   if (e.tipo !== 'riga') rifiuta('non è una riga');
   return [e as Riga, i];
+}
+
+/** Ricostruisce una riga da una fila di posti, con il centro al posto c0. Toglie i posti vuoti fuori dal centro. */
+function rigaDaFila(r: Riga, fila: (Paragrafo | null)[], c0: number): Riga {
+  const sinistra = fila.slice(0, c0).filter((p): p is Paragrafo => !!p);
+  const destra = fila.slice(c0 + 1).filter((p): p is Paragrafo => !!p);
+  return { ...r, sinistra, centro: fila[c0], destra };
+}
+
+function rigaDelParagrafo(d: Documento, id: Id): [Riga, number] {
+  const i = d.corpo.findIndex((e) => e.tipo === 'riga' && (e.centro?.id === id || e.sinistra.some((p) => p.id === id) || e.destra.some((p) => p.id === id)));
+  if (i < 0) rifiuta('paragrafo non trovato');
+  return [d.corpo[i] as Riga, i];
+}
+
+/**
+ * Toglie un paragrafo da dove sta (una riga o In attesa) e lo restituisce. Se era il centro,
+ * il centro resta vuoto; se la riga resta senza nulla, la riga sparisce.
+ */
+function togli(d: Documento, id: Id): [Documento, Paragrafo] {
+  const ka = d.attesa.findIndex((p) => p.id === id);
+  if (ka >= 0) return [{ ...d, attesa: d.attesa.filter((_, n) => n !== ka) }, d.attesa[ka]];
+  const [r, i] = rigaDelParagrafo(d, id);
+  let p: Paragrafo;
+  let nuova: Riga;
+  if (r.centro?.id === id) {
+    p = r.centro;
+    nuova = { ...r, centro: null };
+  } else {
+    p = [...r.sinistra, ...r.destra].find((x) => x.id === id)!;
+    nuova = { ...r, sinistra: r.sinistra.filter((x) => x.id !== id), destra: r.destra.filter((x) => x.id !== id) };
+  }
+  if (!nuova.centro && !haAlternative(nuova)) {
+    const corpo = d.corpo.slice();
+    corpo.splice(i, 1);
+    if (!corpo.some((e) => e.tipo === 'riga')) corpo.push({ tipo: 'riga', id: id + '-r', sinistra: [], centro: { id: id + '-v', tipo: 'testo', testo: '' }, destra: [] });
+    return [{ ...d, corpo }, p];
+  }
+  return [conRiga(d, i, nuova), p];
 }
 
 function conElemento(d: Documento, i: number, e: Elemento): Documento {
