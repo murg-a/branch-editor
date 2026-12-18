@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from 'react';
 import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
 import { IconaAttesa, IconaColonna, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
-import { etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
+import { ZOOM, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import type { TipoConteggio } from './preferenze';
 import { usaFuori } from './usaFuori';
 
@@ -115,7 +115,7 @@ function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<Stat
       <span className="valore-zoom" aria-live="polite">
         {etichettaZoom(m.zoom)}%
       </span>
-      <button className="pulsante consiglio" data-consiglio="Ingrandisci · Ctrl++" aria-label="Ingrandisci" disabled={m.zoom === 125} onClick={() => cambia({ zoom: zoomVicino(m.zoom, 1), panX: 0 })}>
+      <button className="pulsante consiglio" data-consiglio="Ingrandisci · Ctrl++" aria-label="Ingrandisci" disabled={m.zoom === ZOOM[ZOOM.length - 1]} onClick={() => cambia({ zoom: zoomVicino(m.zoom, 1), panX: 0 })}>
         <svg width="12" height="12" viewBox="0 0 12 12" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
           <path d="M1 6h10M6 1v10" />
         </svg>

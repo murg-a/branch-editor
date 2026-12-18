@@ -8,7 +8,7 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | Pezzo | Cosa porta | Stato |
 |---|---|---|
 | 1. Veste grafica e guscio | Caratteri (EB Garamond, Schibsted Grotesk, Martian Mono), tre temi, foglio, testata con menu del documento, barra in basso, Conteggi, Aa Aspetto | fatto |
-| 2. Vista Mappa (anticipata) | Tronco sulla fascia del foglio, rami in fila con ‹ › d'accento, zoom 20–100% (100% = testo intero), editor a comparsa, trascinamento, colonna In attesa | fatto |
+| 2. Vista Mappa (anticipata) | Tronco sulla fascia del foglio, rami in fila con ‹ › d'accento, zoom 20–120% (100% = testo intero), editor a comparsa, trascinamento, colonna In attesa | fatto |
 | 3. Scrittura completa | Formattazione, titoli, elenchi, citazioni, ≡, titoli comprimibili | da fare |
 | 4. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | da fare |
 | 5. Indice e comandi | Pannello Indice, Struttura §, concentrazione, Ctrl+K | da fare |

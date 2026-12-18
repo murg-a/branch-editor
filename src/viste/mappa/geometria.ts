@@ -3,8 +3,8 @@
 // gl/gr: spazio tra fascia e primo ramo · gb: spazio tra rami · m: margine a sinistra
 // gap: spazio tra righe · hh: altezza di un titolo · parole: parole del tronco mostrate.
 
-export type Zoom = 25 | 50 | 75 | 100 | 125;
-export const ZOOM: Zoom[] = [25, 50, 75, 100, 125];
+export type Zoom = 25 | 50 | 75 | 100 | 125 | 150;
+export const ZOOM: Zoom[] = [25, 50, 75, 100, 125, 150];
 
 export interface Geometria {
   bm: number; bw: number; bh: number; Tw: number; gl: number; gr: number; gb: number; m: number;
@@ -13,6 +13,7 @@ export interface Geometria {
 }
 
 export const GEOMETRIA: Record<Zoom, Geometria> = {
+  150: { bm: 86, bw: 264, bh: 116, Tw: 528, gl: 112, gr: 112, gb: 28, m: 24, gap: 28, hh: 66, segnoY: 3, segnoFs: 24, secY: 7, bpad: '14px 20px', tpad: '0 10px', tfs: 22, vuotoH: 66, parole: 9999, hfs: 18, raggio: 8 },
   125: { bm: 72, bw: 220, bh: 96, Tw: 440, gl: 96, gr: 96, gb: 24, m: 24, gap: 24, hh: 56, segnoY: 2, segnoFs: 20, secY: 6, bpad: '12px 16px', tpad: '0 8px', tfs: 18, vuotoH: 56, parole: 9999, hfs: 15, raggio: 8 },
   100: { bm: 60, bw: 170, bh: 64, Tw: 320, gl: 84, gr: 84, gb: 18, m: 20, gap: 22, hh: 46, segnoY: 2, segnoFs: 18, secY: 5, bpad: '9px 12px', tpad: '0 8px', tfs: 16, vuotoH: 44, parole: 35, hfs: 13, raggio: 8 },
   75: { bm: 46, bw: 150, bh: 34, Tw: 270, gl: 72, gr: 72, gb: 14, m: 20, gap: 14, hh: 40, segnoY: 1, segnoFs: 16, secY: 3, bpad: '0 11px', tpad: '0 8px', tfs: 14, vuotoH: 32, parole: 14, hfs: 12.5, raggio: 8 },

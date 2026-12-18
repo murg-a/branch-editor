@@ -37,7 +37,7 @@
 .ramo.preso, .tronco.preso { opacity: .35; }
 .titolo-scheda { display: block; font-size: 11px; font-weight: 600; color: var(--inchiostro); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tronco .titolo-scheda { margin-bottom: 2px; }
-.testo-ramo { font-family: var(--carattere-corpo); font-size: 14.5px; line-height: 1.28; }
+.testo-ramo { font-family: var(--carattere-corpo); font-size: max(14.5px, var(--g-rfs)); line-height: 1.28; }
 .ramo.tecnico .testo-ramo { font: 11px/1.5 var(--carattere-mono); }
 .testo-mini { font-size: 11px; font-weight: 500; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .righe-1, .righe-2, .righe-3, .righe-6 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }

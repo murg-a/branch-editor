@@ -254,6 +254,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
   const stile = {
     '--g-gap': G.gap + 'px',
     '--g-tfs': G.tfs + 'px',
+    '--g-rfs': Math.round(G.tfs * 0.8 * 10) / 10 + 'px',
     '--g-bpad': G.bpad,
     '--g-tpad': G.tpad,
     '--g-raggio': G.raggio + 'px',
@@ -424,7 +425,7 @@ const RigaMappa = memo(function RigaMappa({
         aria-pressed={scelto === p.id}
       >
         {z >= 75 && p.titoloScheda && <span className="titolo-scheda">{p.titoloScheda}</span>}
-        {z >= 75 && !(z === 75 && p.titoloScheda) && <span className={'testo-ramo ' + (z === 75 ? 'righe-1' : z === 125 ? 'righe-6' : p.titoloScheda ? 'righe-2' : 'righe-3')}>{blocco ?? (primaFrase(testo) || '(vuoto)')}</span>}
+        {z >= 75 && !(z === 75 && p.titoloScheda) && <span className={'testo-ramo ' + (z === 75 ? 'righe-1' : z >= 125 ? 'righe-6' : p.titoloScheda ? 'righe-2' : 'righe-3')}>{blocco ?? (primaFrase(testo) || '(vuoto)')}</span>}
         {z === 50 && <span className="testo-mini">{corto}</span>}
       </button>,
     ];
