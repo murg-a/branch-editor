@@ -160,7 +160,8 @@ class VistaRiga implements NodeView {
     this.dom.classList.toggle('grezzo', !!a.grezzo);
     this.dom.classList.toggle('con-alternative', conAlternative);
     this.dom.classList.toggle('con-anteprima', !!ant);
-    const blocco = a.blocco as { tipo: string; numerato?: boolean } | null;
+    const blocco = a.blocco as { tipo: string; numerato?: boolean; intro?: boolean } | null;
+    this.dom.classList.toggle('con-intro', !!blocco?.intro);
     this.dom.classList.toggle('blocco-elenco', blocco?.tipo === 'elenco');
     this.dom.classList.toggle('numerato', !!blocco?.numerato);
     this.dom.classList.toggle('blocco-citazione', blocco?.tipo === 'citazione');

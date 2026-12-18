@@ -44,12 +44,18 @@ function segniCodice(n: PMNode, off: number, out: Decoration[]) {
 function segniElenchi(doc: PMNode): Decoration[] {
   const out: Decoration[] = [];
   doc.forEach((n, off) => {
-    const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string } | null;
+    const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string; intro?: boolean } | null;
     if (n.type.name === 'riga' && b?.tipo === 'codice') return segniCodice(n, off, out);
     if (n.type.name !== 'riga' || b?.tipo !== 'elenco') return;
     const testo = n.textContent;
     let k = 0;
     let i = 0;
+    // La frase introduttiva (prima riga) non ha il pallino.
+    if (b.intro) {
+      const j = testo.indexOf('\n');
+      if (j < 0) return;
+      i = j + 1;
+    }
     for (;;) {
       const etichetta = b.numerato ? `${(b.inizio ?? 1) + k}${b.delim ?? '.'}` : '•';
       out.push(

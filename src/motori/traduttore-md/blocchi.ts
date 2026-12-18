@@ -5,8 +5,8 @@
 // annidati, righe che continuano senza segno, citazioni dentro citazioni) resta com'è scritto.
 
 export type Forma =
-  | { tipo: 'elenco'; numerato: false; segno: string }
-  | { tipo: 'elenco'; numerato: true; inizio: number; delim: '.' | ')' }
+  | { tipo: 'elenco'; numerato: false; segno: string; intro?: boolean }
+  | { tipo: 'elenco'; numerato: true; inizio: number; delim: '.' | ')'; intro?: boolean }
   | { tipo: 'citazione' }
   | { tipo: 'codice'; recinto: string; lingua: string };
 
@@ -62,12 +62,18 @@ export function leggiBlocco(testo: string): Blocco | null {
     }
     return { forma: { tipo: 'citazione' }, voci };
   }
+  // Una frase introduttiva seguita da un elenco: un paragrafo solo; la frase è la prima "voce".
+  if (righe.length >= 2 && !/^(#|>|`{3}|~{3}|\s)/.test(righe[0]) && righe[0].trim() !== '') {
+    const resto = leggiBlocco(righe.slice(1).join('\n'));
+    if (resto && resto.forma.tipo === 'elenco' && !resto.forma.intro) return { forma: { ...resto.forma, intro: true }, voci: [righe[0], ...resto.voci] };
+  }
   return null;
 }
 
 /** Rimette i segni alle voci. */
 export function scriviBlocco(forma: Forma, voci: string[]): string {
   if (forma.tipo === 'codice') return `${forma.recinto}${forma.lingua}\n${voci.join('\n')}\n${forma.recinto}`;
+  if (forma.tipo === 'elenco' && forma.intro) return [voci[0], ...(voci.length > 1 ? [scriviBlocco({ ...forma, intro: false }, voci.slice(1))] : [])].join('\n');
   if (forma.tipo === 'citazione') return voci.map((v) => (v ? '> ' + v : '>')).join('\n');
   if (!forma.numerato) return voci.map((v) => forma.segno + ' ' + v).join('\n');
   return voci.map((v, k) => `${forma.inizio + k}${forma.delim} ${v}`).join('\n');

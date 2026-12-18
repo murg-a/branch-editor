@@ -38,6 +38,7 @@ export type Comando =
   | { nome: 'ImpostaTitoloScheda'; paragrafo: Id; titolo: string }
   | { nome: 'CambiaTipo'; elemento: Id; in: TipoBlocco | 'titolo'; testo: string }
   | { nome: 'Incolla'; riga: Id; prima: string; dopo: string; elementi: Elemento[] }
+  | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string }
   | { nome: 'SostituisciDocumento'; documento: Documento };
 
 /**
@@ -222,6 +223,33 @@ export class Nucleo {
         const centro = e.centro!;
         if (centro.tipo === c.in && centro.testo === c.testo) return [d, undefined];
         return [conRiga(d, i, { ...e, centro: { ...centro, tipo: c.in, testo: c.testo } }), undefined];
+      }
+
+      case 'CancellaTratto': {
+        // Cancella il testo del tronco da un punto del primo elemento a un punto dell'ultimo.
+        // In mezzo: le righe senza alternative spariscono, quelle con alternative restano con il
+        // centro vuoto (i rami non si toccano), i titoli spariscono. "prima" e "dopo" sono il
+        // testo che resta nel primo e nell'ultimo elemento.
+        const i = indice(d, c.primo);
+        const j = indice(d, c.ultimo);
+        if (j <= i) rifiuta('il tratto va da un elemento a uno successivo');
+        const primo = d.corpo[i];
+        const ultimo = d.corpo[j];
+        const unisci = ultimo.tipo === 'titolo' || !haAlternative(ultimo);
+        const testoPrimo = c.prima + (unisci ? c.dopo : '');
+        const lista: Elemento[] = [];
+        if (primo.tipo === 'titolo') {
+          // Cancellato dall'inizio del titolo: al suo posto resta un paragrafo.
+          lista.push(c.prima === '' ? { tipo: 'riga', id: primo.id, sinistra: [], centro: this.nuovoParagrafo(testoPrimo), destra: [] } : { ...primo, testo: testoPrimo });
+        } else if (primo.centro) {
+          lista.push(testoPrimo === '' && haAlternative(primo) ? { ...primo, centro: null } : { ...primo, centro: { ...primo.centro, testo: testoPrimo } });
+        } else lista.push(testoPrimo ? { ...primo, centro: this.nuovoParagrafo(testoPrimo) } : primo);
+        for (const e of d.corpo.slice(i + 1, j)) if (e.tipo === 'riga' && haAlternative(e)) lista.push(e.centro ? { ...e, centro: null } : e);
+        if (!unisci && ultimo.tipo === 'riga') lista.push(c.dopo ? { ...ultimo, centro: ultimo.centro ? { ...ultimo.centro, testo: c.dopo } : this.nuovoParagrafo(c.dopo) } : { ...ultimo, centro: null });
+        else lista[lista.length - 1] = { ...lista[lista.length - 1], spazioDopo: ultimo.spazioDopo } as Elemento;
+        const corpo = d.corpo.slice();
+        corpo.splice(i, j - i + 1, ...lista);
+        return [{ ...d, corpo }, primo.id];
       }
 
       case 'Incolla': {

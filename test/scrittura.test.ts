@@ -9,7 +9,7 @@ const md = (n: Nucleo) => scriviMarkdown(n.leggi());
 
 describe('segni dei blocchi', () => {
   it('elenchi e citazioni semplici: andata e ritorno identici', () => {
-    for (const t of ['- uno\n- due', '* a\n* b', '1. a\n2. b\n3. c', '3) x\n4) y', '> citata\n>\n> ancora', '```js\nlet a = 1;\n\nb()\n```', '~~~\nx\n~~~']) {
+    for (const t of ['- uno\n- due', '* a\n* b', '1. a\n2. b\n3. c', '3) x\n4) y', '> citata\n>\n> ancora', '```js\nlet a = 1;\n\nb()\n```', '~~~\nx\n~~~', 'Frase introduttiva:\n- uno\n- due', 'Passi:\n1. a\n2. b']) {
       const b = leggiBlocco(t)!;
       expect(b).not.toBeNull();
       expect(scriviBlocco(b.forma, b.voci)).toBe(t);
@@ -27,6 +27,19 @@ describe('segni dei blocchi', () => {
     expect(convertiBlocco('```\nx = 1\n```', 'testo')).toBe('x = 1');
     expect(convertiBlocco('Un titolo', 2)).toBe('## Un titolo');
     expect(convertiBlocco('## Un titolo', 'testo')).toBe('Un titolo');
+  });
+});
+
+describe('frase con elenco', () => {
+  it('un paragrafo seguito da un elenco senza riga vuota è una riga sola, e si riscrive identico', () => {
+    const t = 'Prima.\n\nI punti sono:\n- uno\n- due\n\nDopo.\n';
+    const d = doc(t);
+    expect(d.corpo.length).toBe(3);
+    expect((d.corpo[1] as Riga).centro!.testo).toBe('I punti sono:\n- uno\n- due');
+    expect(scriviMarkdown(d)).toBe(t);
+  });
+  it('con una riga vuota in mezzo restano due righe', () => {
+    expect(doc('I punti sono:\n\n- uno\n- due\n').corpo.length).toBe(2);
   });
 });
 
@@ -50,6 +63,30 @@ describe('CambiaTipo', () => {
     const r = n.leggi().corpo[0] as Riga;
     const e = n.esegui({ nome: 'CambiaTipo', elemento: r.id, in: 'titolo', testo: '# Centro.' });
     expect(e.ok).toBe(false);
+  });
+});
+
+describe('CancellaTratto', () => {
+  it('Ctrl+A e ⌫: sparisce il tronco, le righe con alternative restano con il centro vuoto', () => {
+    const n = new Nucleo(doc('# Titolo\n\nUno.\n\n<!-- centro id=c1 -->\nDue.\n\n<!-- ramo id=a1 lato=destra\nAlternativa.\n-->\n\nTre.\n'));
+    const corpo = n.leggi().corpo;
+    const prima = n.leggi();
+    const e = n.esegui({ nome: 'CancellaTratto', primo: corpo[0].id, ultimo: corpo[3].id, prima: '', dopo: '' });
+    expect(e.ok).toBe(true);
+    const r = n.leggi().corpo.filter((x) => x.tipo === 'riga') as Riga[];
+    expect(r.some((x) => x.destra.some((p) => p.testo === 'Alternativa.') && !x.centro)).toBe(true);
+    expect(md(n)).not.toContain('Uno.');
+    expect(md(n)).not.toContain('Tre.');
+    expect(md(n)).toContain('Alternativa.');
+    expect(scriviMarkdown(doc(md(n)))).toBe(md(n));
+    n.annulla();
+    expect(n.leggi()).toBe(prima);
+  });
+  it('da metà di un paragrafo a metà di un altro: i due pezzi si uniscono', () => {
+    const n = new Nucleo(doc('Inizio uno.\n\nMezzo.\n\nDue fine.\n'));
+    const corpo = n.leggi().corpo;
+    n.esegui({ nome: 'CancellaTratto', primo: corpo[0].id, ultimo: corpo[2].id, prima: 'Inizio ', dopo: 'fine.' });
+    expect(md(n)).toBe('Inizio fine.\n');
   });
 });
 

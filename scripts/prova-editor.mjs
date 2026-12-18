@@ -203,8 +203,8 @@ await page.keyboard.press('Enter');
 await page.keyboard.press('Enter');
 await page.keyboard.type('Dopo l’elenco.');
 c = await centri();
-const kEl = c.findIndex((x) => x.startsWith('elenco:'));
-verifica('"- " all’inizio crea un elenco; Invio fa una voce nuova', kEl > 0 && c[kEl] === 'elenco:- uno\n- due **forte**', c[kEl]);
+const kEl = c.findIndex((x) => x.startsWith('testo:Secondo.'));
+verifica('"- " dopo un paragrafo fa i punti di quel paragrafo; Invio fa una voce nuova', kEl > 0 && c[kEl] === 'testo:Secondo.\n- uno\n- due **forte**', c[kEl]);
 verifica('Invio su una voce vuota esce dall’elenco', c[kEl + 1] === 'testo:Dopo l’elenco.', c[kEl + 1]);
 verifica('le voci si vedono con il pallino, senza "- "', (await page.locator('.riga.blocco-elenco .segno-voce').count()) === 2 && !(await page.textContent('.riga.blocco-elenco .centro')).includes('- '));
 await foto('9-elenco');
@@ -216,7 +216,7 @@ verifica('"## " all’inizio fa un titolo di 2° livello', c.includes('## Sezion
 await page.click('.riga.blocco-elenco .centro');
 await page.keyboard.press('Control+Shift+7');
 c = await centri();
-verifica('Ctrl+Maiusc+7 trasforma l’elenco in numerato', c.some((x) => x === 'elenco:1. uno\n2. due **forte**'), c.join(' | '));
+verifica('Ctrl+Maiusc+7 rende numerati i punti (la frase resta)', c.some((x) => x === 'testo:Secondo.\n1. uno\n2. due **forte**'), c.join(' | '));
 // Titolo richiudibile.
 await page.hover('h1.titolo');
 await page.click('h1.titolo .piega');
@@ -226,7 +226,7 @@ await foto('9-titolo-chiuso');
 await page.click('h1.titolo .piega');
 verifica('e la riapre', (await page.locator('.piegato').count()) === 0);
 // Incollare più paragrafi: un solo ↶.
-await page.click('.riga .centro >> text=Secondo.');
+await page.click('.riga .centro >> text=Primo paragrafo');
 await page.keyboard.press('End');
 const quante = (await centri()).length;
 await page.evaluate(() => {
@@ -235,7 +235,7 @@ await page.evaluate(() => {
   document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
 });
 c = await centri();
-verifica('incollare più paragrafi crea righe e titoli', c.length === quante + 2 && c.includes('# Titolo incollato') && c.some((x) => x === 'testo:Secondo. incollato.'), c.join(' | '));
+verifica('incollare più paragrafi crea righe e titoli', c.length === quante + 2 && c.includes('# Titolo incollato') && c.some((x) => x === 'testo:Primo paragrafo da formattare. incollato.'), c.join(' | '));
 await page.keyboard.press('Control+z');
 verifica('un solo ↶ toglie tutto l’incollato', (await centri()).length === quante);
 // Blocco di codice: "```" e Invio, poi si scrive in monospazio; Invio due volte in fondo esce.
@@ -249,13 +249,15 @@ await page.keyboard.press('Enter');
 await page.keyboard.type('b(a)');
 await page.keyboard.press('Enter');
 await page.keyboard.press('Enter');
+await page.keyboard.type('c()');
+await page.keyboard.press('Control+Enter');
 await page.keyboard.type('Testo dopo il codice.');
 c = await centri();
 const kCod = c.findIndex((x) => x.startsWith('codice:'));
-verifica('"```" e Invio fanno un blocco di codice (nel file tra ```)', kCod > 0 && c[kCod] === 'codice:```\nlet a = 1;\nb(a)\n```' && c[kCod + 1] === 'testo:Testo dopo il codice.', JSON.stringify(c[kCod]));
+verifica('"```" e Invio fanno un blocco di codice; Invio va sempre a capo, Ctrl+Invio esce', kCod > 0 && c[kCod] === 'codice:```\nlet a = 1;\nb(a)\n\nc()\n```' && c[kCod + 1] === 'testo:Testo dopo il codice.', JSON.stringify(c[kCod]));
 const font = await page.evaluate(() => getComputedStyle(document.querySelector('.riga[data-tipo="codice"] .centro')).fontFamily);
 verifica('il codice è in Martian Mono, senza ``` a schermo', font.includes('Martian') && !(await page.textContent('.riga[data-tipo="codice"] .centro')).includes('```'), font);
-verifica('il codice ha i numeri di riga nel margine', (await page.locator('.riga[data-tipo="codice"] .numero-riga').allTextContents()).join() === '1,2');
+verifica('il codice ha i numeri di riga nel margine', (await page.locator('.riga[data-tipo="codice"] .numero-riga').allTextContents()).join() === '1,2,3,4');
 await page.click('.riga[data-tipo="codice"] .centro');
 // Seleziona tutte e due le righe del codice.
 await page.evaluate(() => {
@@ -264,12 +266,12 @@ await page.evaluate(() => {
 });
 await page.keyboard.press('Tab');
 c = await centri();
-verifica('Tab rientra le righe selezionate di 2 spazi', c.includes('codice:```\n  let a = 1;\n  b(a)\n```'), JSON.stringify(c.find((x) => x.startsWith('codice'))));
-verifica('si vedono le linee di rientro', (await page.locator('.riga[data-tipo="codice"] .rientro').count()) === 2);
+verifica('Tab rientra le righe selezionate di 2 spazi', c.includes('codice:```\n  let a = 1;\n  b(a)\n  \n  c()\n```'), JSON.stringify(c.find((x) => x.startsWith('codice'))));
+verifica('si vedono le linee di rientro', (await page.locator('.riga[data-tipo="codice"] .rientro').count()) === 4);
 await foto('9-codice-rientro');
 await page.keyboard.press('Shift+Tab');
 c = await centri();
-verifica('Maiusc+Tab toglie il rientro', c.includes('codice:```\nlet a = 1;\nb(a)\n```'));
+verifica('Maiusc+Tab toglie il rientro', c.includes('codice:```\nlet a = 1;\nb(a)\n\nc()\n```'));
 await page.click('.riga .centro >> text=Testo dopo il codice.');
 await page.keyboard.press('Home');
 await page.keyboard.press('Shift+End');
@@ -299,6 +301,49 @@ verifica('lo zoom del foglio lo allarga (120%)', Math.abs(largo2 / largo - 1.2) 
 await page.click('button[aria-label="Rimpicciolisci il foglio"]');
 await page.click('button[aria-label="Rimpicciolisci il foglio"]');
 await page.keyboard.press('Escape');
+
+// 9b. Frase + punti: i punti si attaccano al paragrafo sopra (una riga sola).
+await page.evaluate(() => window.__branchProva.carica('Prima riga.\n'));
+await page.waitForTimeout(200);
+await page.click('.riga .centro');
+await page.keyboard.press('End');
+await page.keyboard.press('Enter');
+await page.keyboard.type('I vantaggi sono:');
+await page.keyboard.press('Enter');
+await page.keyboard.type('- costo basso');
+await page.keyboard.press('Enter');
+await page.keyboard.type('meno rischi');
+await page.keyboard.press('Enter');
+await page.keyboard.press('Enter');
+await page.keyboard.type('Paragrafo dopo.');
+let fr = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => e.centro?.testo));
+verifica('"- " dopo una frase attacca i punti al paragrafo: frase + punti = una riga', fr.length === 3 && fr[1] === 'I vantaggi sono:\n- costo basso\n- meno rischi' && fr[2] === 'Paragrafo dopo.', JSON.stringify(fr));
+verifica('la frase non ha il pallino, i punti sì', (await page.locator('.riga.con-intro .segno-voce').count()) === 2);
+await foto('9b-frase-e-punti');
+
+// 10. Ctrl+A e ⌫: sparisce il tronco, le alternative restano al loro posto con il centro vuoto.
+await page.evaluate(() => window.__branchProva.carica('# Titolo\n\nUno.\n\n<!-- centro id=c1 -->\nDue.\n\n<!-- ramo id=a1 lato=destra\nAlternativa.\n-->\n\nTre.\n'));
+await page.waitForTimeout(200);
+await page.click('.riga .centro >> text=Uno.');
+await page.keyboard.press('Control+a');
+await page.keyboard.press('Backspace');
+let dopoCanc = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => (e.tipo === 'titolo' ? 'T' : `${e.centro ? e.centro.testo : '∅'}|${e.destra.map((p) => p.testo).join()}`)));
+verifica('Ctrl+A e ⌫ cancellano il tronco e lasciano i rami con il centro vuoto', !dopoCanc.join().includes('Uno.') && !dopoCanc.join().includes('Tre.') && dopoCanc.includes('∅|Alternativa.'), dopoCanc.join(' / '));
+await page.keyboard.type('Nuovo inizio');
+dopoCanc = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => (e.tipo === 'titolo' ? 'T' : e.centro?.testo ?? '∅')));
+verifica('dopo si può scrivere subito', dopoCanc[0] === 'Nuovo inizio', dopoCanc.join(' / '));
+await page.keyboard.press('Control+z');
+await page.keyboard.press('Control+z');
+dopoCanc = await page.evaluate(() => window.__branchNucleo.leggi().corpo.length);
+verifica('↶ riporta tutto', dopoCanc === 4, String(dopoCanc));
+// Selezione da metà di un paragrafo a metà di un altro, poi si scrive sopra.
+await page.click('.riga .centro >> text=Uno.');
+await page.keyboard.press('End');
+await page.keyboard.press('ArrowLeft');
+await page.keyboard.press('Shift+ArrowDown');
+await page.keyboard.type('X');
+dopoCanc = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => (e.tipo === 'titolo' ? 'T' : e.centro?.testo ?? '∅')));
+verifica('scrivere sopra una selezione su due paragrafi li unisce', dopoCanc.some((t) => t.startsWith('UnoX')), dopoCanc.join(' / '));
 
 // 8. Salvataggio: il .md scritto si rilegge uguale
 const giro = await page.evaluate(() => window.__branchNucleo.leggi().corpo.length);
