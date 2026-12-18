@@ -8,11 +8,11 @@ const SEP = '\n\n';
 
 export function scriviMarkdown(d: Documento): string {
   // gruppo: 0 intestazione, 1 corpo, 2 in attesa, 3 note, 4 note nascoste
-  const pezzi: { testo: string; spazio?: string; gruppo: number }[] = [];
+  const pezzi: { testo: string; spazio?: string; gruppo: number; titolo?: boolean }[] = [];
   if (d.intestazione) pezzi.push({ testo: d.intestazione.testo, spazio: d.intestazione.spazioDopo, gruppo: 0 });
   for (const e of d.corpo) {
     const t = e.tipo === 'titolo' ? scriviTitolo(e) : scriviRiga(e);
-    if (t !== '') pezzi.push({ testo: t, spazio: e.spazioDopo, gruppo: 1 });
+    if (t !== '') pezzi.push({ testo: t, spazio: e.spazioDopo, gruppo: 1, titolo: e.tipo === 'titolo' });
   }
   for (const p of d.attesa) pezzi.push({ testo: commento('attesa', attrParagrafo(p), p.testo), spazio: p.spazioDopo, gruppo: 2 });
   for (const n of d.note) pezzi.push({ testo: n.testo, spazio: n.spazioDopo, gruppo: 3 });
@@ -24,6 +24,9 @@ export function scriviMarkdown(d: Documento): string {
     let spazio = p.spazio ?? (succ ? SEP : '\n');
     // Tra due parti diverse del file (testo, in attesa, note) ci vuole sempre una riga vuota.
     if (succ && (spazio === '' || (p.gruppo > 0 && succ.gruppo !== p.gruppo && !spazio.includes(SEP)))) spazio = SEP;
+    // Due blocchi del testo separati da un solo a capo si leggerebbero come un paragrafo unico
+    // (succede quando si aggiunge una riga dopo l'ultima del file). Dopo un titolo basta un a capo.
+    if (succ && p.gruppo === 1 && succ.gruppo === 1 && !p.titolo && !succ.titolo && !spazio.includes(SEP)) spazio = SEP;
     out += p.testo + spazio;
   });
   return out;

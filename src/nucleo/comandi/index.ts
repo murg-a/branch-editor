@@ -11,6 +11,7 @@ import {
   type Paragrafo,
   type Riga,
   type Titolo,
+  type TipoBlocco,
   haAlternative,
   nuovoId,
 } from '../modello';
@@ -35,6 +36,9 @@ export type Comando =
   | { nome: 'MettiInAttesa'; paragrafo: Id }
   | { nome: 'ScriviInAttesa'; paragrafo: Id; testo: string }
   | { nome: 'ImpostaTitoloScheda'; paragrafo: Id; titolo: string }
+  | { nome: 'CambiaTipo'; elemento: Id; in: TipoBlocco | 'titolo'; testo: string }
+  | { nome: 'Incolla'; riga: Id; prima: string; dopo: string; elementi: Elemento[] }
+  | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string }
   | { nome: 'SostituisciDocumento'; documento: Documento };
 
 /**
@@ -184,6 +188,13 @@ export class Nucleo {
     for (const p of d.attesa) this.usati.add(p.id);
   }
 
+  /** Copia di un elemento venuto da fuori (es. testo incollato) con codici nuovi e non ancora usati. */
+  private conCodiciNuovi(e: Elemento): Elemento {
+    const p = (x: Paragrafo): Paragrafo => ({ ...x, id: nuovoId('p', this.usati), idNelFile: undefined });
+    if (e.tipo === 'titolo') return { ...e, id: nuovoId('t', this.usati), idNelFile: undefined, spazioDopo: undefined };
+    return { ...e, id: nuovoId('r', this.usati), sinistra: e.sinistra.map(p), centro: e.centro && p(e.centro), destra: e.destra.map(p), spazioDopo: undefined };
+  }
+
   private nuovoParagrafo(testo = ''): Paragrafo {
     return { id: nuovoId('p', this.usati), tipo: 'testo', testo };
   }
@@ -192,6 +203,84 @@ export class Nucleo {
     switch (c.nome) {
       case 'SostituisciDocumento':
         return [c.documento, undefined];
+
+      case 'CambiaTipo': {
+        // Il testo con i nuovi segni (es. "- " degli elenchi, "# " dei titoli) lo prepara la vista:
+        // il nucleo non interpreta il markdown, cambia solo il tipo e il testo insieme.
+        const i = indice(d, c.elemento);
+        const e = d.corpo[i];
+        if (c.in === 'titolo') {
+          if (e.tipo === 'titolo') return e.testo === c.testo ? [d, undefined] : [conElemento(d, i, { ...e, testo: c.testo }), undefined];
+          if (haAlternative(e)) rifiuta('questa riga ha alternative: un titolo non può averne');
+          if (!e.centro) rifiuta('il centro è vuoto');
+          return [conElemento(d, i, { tipo: 'titolo', id: e.id, testo: c.testo, spazioDopo: e.spazioDopo }), undefined];
+        }
+        if (e.tipo === 'titolo') {
+          const r: Riga = { tipo: 'riga', id: e.id, sinistra: [], centro: { ...this.nuovoParagrafo(c.testo), tipo: c.in }, destra: [], spazioDopo: e.spazioDopo };
+          return [conElemento(d, i, r), undefined];
+        }
+        if (!e.centro) rifiuta('il centro è vuoto');
+        const centro = e.centro!;
+        if (centro.tipo === c.in && centro.testo === c.testo) return [d, undefined];
+        return [conRiga(d, i, { ...e, centro: { ...centro, tipo: c.in, testo: c.testo } }), undefined];
+      }
+
+      case 'CancellaTratto': {
+        // Cancella il testo del tronco da un punto del primo elemento a un punto dell'ultimo.
+        // In mezzo: le righe senza alternative spariscono, quelle con alternative restano con il
+        // centro vuoto (i rami non si toccano), i titoli spariscono. "prima" e "dopo" sono il
+        // testo che resta nel primo e nell'ultimo elemento.
+        const i = indice(d, c.primo);
+        const j = indice(d, c.ultimo);
+        if (j <= i) rifiuta('il tratto va da un elemento a uno successivo');
+        const primo = d.corpo[i];
+        const ultimo = d.corpo[j];
+        const unisci = ultimo.tipo === 'titolo' || !haAlternative(ultimo);
+        const testoPrimo = c.prima + (unisci ? c.dopo : '');
+        const lista: Elemento[] = [];
+        if (primo.tipo === 'titolo') {
+          // Cancellato dall'inizio del titolo: al suo posto resta un paragrafo.
+          lista.push(c.prima === '' ? { tipo: 'riga', id: primo.id, sinistra: [], centro: this.nuovoParagrafo(testoPrimo), destra: [] } : { ...primo, testo: testoPrimo });
+        } else if (primo.centro) {
+          lista.push(testoPrimo === '' && haAlternative(primo) ? { ...primo, centro: null } : { ...primo, centro: { ...primo.centro, testo: testoPrimo } });
+        } else lista.push(testoPrimo ? { ...primo, centro: this.nuovoParagrafo(testoPrimo) } : primo);
+        for (const e of d.corpo.slice(i + 1, j)) if (e.tipo === 'riga' && haAlternative(e)) lista.push(e.centro ? { ...e, centro: null } : e);
+        if (!unisci && ultimo.tipo === 'riga') lista.push(c.dopo ? { ...ultimo, centro: ultimo.centro ? { ...ultimo.centro, testo: c.dopo } : this.nuovoParagrafo(c.dopo) } : { ...ultimo, centro: null });
+        else lista[lista.length - 1] = { ...lista[lista.length - 1], spazioDopo: ultimo.spazioDopo } as Elemento;
+        const corpo = d.corpo.slice();
+        corpo.splice(i, j - i + 1, ...lista);
+        return [{ ...d, corpo }, primo.id];
+      }
+
+      case 'Incolla': {
+        // Il testo prima del cursore resta nella riga (con le sue alternative) e si unisce al primo
+        // paragrafo incollato; il testo dopo il cursore si unisce all'ultimo. Un solo passo.
+        const [r, i] = riga(d, c.riga);
+        if (c.elementi.length === 0) rifiuta('niente da incollare');
+        const nuovi = c.elementi.map((e) => this.conCodiciNuovi(e));
+        const primo = nuovi[0];
+        const corpo = d.corpo.slice();
+        const lista: Elemento[] = [];
+        let k = 0;
+        if (primo.tipo === 'riga' && primo.centro && !haAlternative(primo)) {
+          const centro = r.centro ? { ...r.centro, tipo: c.prima ? r.centro.tipo : primo.centro.tipo, testo: c.prima + primo.centro.testo } : { ...primo.centro, testo: c.prima + primo.centro.testo };
+          lista.push({ ...r, centro, spazioDopo: undefined });
+          k = 1;
+        } else if (c.prima || haAlternative(r)) {
+          lista.push({ ...r, centro: r.centro ? { ...r.centro, testo: c.prima } : c.prima ? this.nuovoParagrafo(c.prima) : null, spazioDopo: undefined });
+        }
+        lista.push(...nuovi.slice(k));
+        if (c.dopo) {
+          const ultimo = lista[lista.length - 1];
+          if (lista.length > 1 && ultimo.tipo === 'riga' && ultimo.centro && !haAlternative(ultimo)) lista[lista.length - 1] = { ...ultimo, centro: { ...ultimo.centro, testo: ultimo.centro.testo + c.dopo } };
+          else lista.push({ tipo: 'riga', id: nuovoId('r', this.usati), sinistra: [], centro: this.nuovoParagrafo(c.dopo), destra: [] });
+        }
+        const fine = lista[lista.length - 1];
+        lista[lista.length - 1] = { ...fine, spazioDopo: r.spazioDopo } as Elemento;
+        corpo.splice(i, 1, ...lista);
+        staccaPrecedente(corpo, i);
+        return [{ ...d, corpo }, lista[lista.length - 1].id];
+      }
 
       case 'ScriviTesto': {
         const [r, i] = riga(d, c.riga);
@@ -466,7 +555,14 @@ const conRiga = conElemento;
 function inserisci(d: Documento, i: number, e: Elemento): Documento {
   const corpo = d.corpo.slice();
   corpo.splice(i, 0, e);
+  staccaPrecedente(corpo, i);
   return { ...d, corpo };
+}
+
+/** L'elemento prima di uno inserito non deve restarci attaccato con un solo a capo (es. era l'ultimo del file). */
+function staccaPrecedente(corpo: Elemento[], i: number) {
+  const p = corpo[i - 1];
+  if (p && p.spazioDopo !== undefined && !p.spazioDopo.includes('\n\n')) corpo[i - 1] = { ...p, spazioDopo: undefined } as Elemento;
 }
 
 function sostituisciParagrafo(r: Riga, id: Id, f: (p: Paragrafo) => Paragrafo): Riga {

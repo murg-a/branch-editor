@@ -255,6 +255,16 @@ function dividi(testo: string, base: number, riparazioni: Riparazione[], numeroR
     }
 
     const prossimo = i + 1 < figli.length ? (figli[i + 1].position.start.offset as number) : testo.length;
+    const ultimo = pezzi[pezzi.length - 1];
+    // Un elenco che segue un paragrafo andando solo a capo (senza riga vuota) fa parte di quel
+    // paragrafo: "frase introduttiva + punti" è un paragrafo solo (una riga, una slide).
+    if (n.type === 'list' && ultimo?.tipo === 'paragraph' && ultimo.spazioDopo === '\n' && ultimo.fine === base + inizio - 1) {
+      ultimo.sorgente = testo.slice(ultimo.inizio - base, fine);
+      ultimo.fine = base + fine;
+      ultimo.spazioDopo = testo.slice(fine, prossimo);
+      ultimo.nodo = undefined;
+      continue;
+    }
     pezzi.push({ tipo: n.type, sorgente, inizio: base + inizio, fine: base + fine, spazioDopo: testo.slice(fine, prossimo), nodo: n });
   }
   return pezzi;

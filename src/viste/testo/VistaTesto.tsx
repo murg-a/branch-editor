@@ -12,15 +12,30 @@ import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
 import Italic from '@tiptap/extension-italic';
 import Code from '@tiptap/extension-code';
+import Strike from '@tiptap/extension-strike';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Avviso, Lato, Nucleo } from '../../nucleo/comandi';
 import type { Elemento, Id, Riga } from '../../nucleo/modello';
-import { DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
+import { convertiBlocco, leggiBlocco, leggiMarkdown, scriviBlocco, type Destinazione, type Forma } from '../../motori/traduttore-md';
+import { Collegamento, DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
+import { PIEGA, SegniBlocchi, creaPiegatura } from './decorazioni';
+import { BarraFormato, MenuContestuale } from './barra-formato';
 import './testo.css';
 
 const TIPI_SEMPLICI = new Set(['testo', 'immagine']);
+const TRASFORMABILI = new Set(['tabella', 'elenco', 'citazione', 'immagine']);
+
+/** Il barrato si attiva con Ctrl+Maiusc+X: Ctrl+Maiusc+S è "Salva con nome". */
+const Barrato = Strike.extend({
+  addKeyboardShortcuts() {
+    return { 'Mod-Shift-x': () => this.editor.commands.toggleStrike() };
+  },
+});
+
+/** Inizio di riga che, seguito da uno spazio, cambia il tipo del paragrafo (come nel markdown). */
+const SCORCIATOIE_BLOCCO: Record<string, Destinazione> = { '```': 'codice', '-': 'elenco', '*': 'elenco', '+': 'elenco', '1.': 'elenco-numerato', '1)': 'elenco-numerato', '>': 'citazione', '#': 1, '##': 2, '###': 3 };
 
 export interface PropsVistaTesto {
   nucleo: Nucleo;
@@ -46,6 +61,10 @@ class ControlloreTesto {
   private anteprime = new Map<Id, Lato>();
   private smetti: () => void;
   private inizioBattuta = 0;
+  /** Titoli chiusi (stato della vista). */
+  private piegati = new Set<Id>();
+  private barra: BarraFormato;
+  private menu: MenuContestuale;
 
   constructor(
     el: HTMLElement,
@@ -98,6 +117,17 @@ class ControlloreTesto {
         'Alt-ArrowRight': () => this.frecciaQui('destra'),
         'Alt-Shift-ArrowLeft': () => this.mandaDiLatoQui('sinistra'),
         'Alt-Shift-ArrowRight': () => this.mandaDiLatoQui('destra'),
+        'Mod-Alt-0': () => this.cambiaTipoQui('testo'),
+        'Mod-Alt-1': () => this.cambiaTipoQui(1),
+        'Mod-Alt-2': () => this.cambiaTipoQui(2),
+        'Mod-Alt-3': () => this.cambiaTipoQui(3),
+        'Mod-Alt-c': () => this.cambiaTipoQui('codice'),
+        ArrowDown: () => this.giuInFondo(),
+        Tab: () => this.rientro(1),
+        'Shift-Tab': () => this.rientro(-1),
+        'Mod-Shift-7': () => this.cambiaTipoQui('elenco-numerato'),
+        'Mod-Shift-8': () => this.cambiaTipoQui('elenco'),
+        'Mod-Shift-9': () => this.cambiaTipoQui('citazione'),
         Escape: () => {
           const id = this.rigaCorrente()?.node.attrs.id;
           if (id && this.anteprime.has(id)) {
@@ -111,17 +141,72 @@ class ControlloreTesto {
 
     this.editor = new Editor({
       element: el,
-      extensions: [DocumentoBranch, Text, Bold, Italic, Code, SegnoMd, Titolo, creaRiga(azioni), SoloComandi, tasti],
+      extensions: [
+        DocumentoBranch,
+        Text,
+        Bold,
+        Italic,
+        Barrato,
+        Code,
+        Collegamento,
+        SegnoMd,
+        Titolo,
+        creaRiga(azioni),
+        SoloComandi,
+        SegniBlocchi,
+        creaPiegatura(this.piegati, (id) => this.piega(id)),
+        tasti,
+      ],
       content: this.jsonDocumento(),
       editorProps: {
         attributes: { spellcheck: 'true', class: 'editor-branch' },
         handlePaste: (view, e) => {
-          // Per la prova: si incolla come testo semplice dentro il paragrafo.
           const t = e.clipboardData?.getData('text/plain');
           if (t == null) return false;
-          view.dispatch(view.state.tr.insertText(t.replace(/\r/g, '').replace(/\n{2,}/g, '\n')));
-          return true;
+          return this.incolla(t.replace(/\r/g, ''));
         },
+        handleTextInput: (_view, _from, _to, testo) => {
+          // Scrivere sopra una selezione che attraversa più paragrafi: prima si cancella il tratto.
+          if (this.cancellaSelezioneLunga()) {
+            this.editor.view.dispatch(this.editor.state.tr.insertText(testo));
+            return true;
+          }
+          return testo === ' ' ? this.scorciatoiaBlocco() : false;
+        },
+        handleDOMEvents: {
+          cut: (view, e) => {
+            const { from, to, $from, $to } = view.state.selection;
+            if ($from.depth >= 1 && $to.depth >= 1 && $from.index(0) === $to.index(0)) return false;
+            e.preventDefault();
+            e.clipboardData?.setData('text/plain', view.state.doc.textBetween(from, to, '\n\n'));
+            this.cancellaSelezioneLunga();
+            return true;
+          },
+        },
+        handleClick: (_view, _pos, e) => {
+          // Ctrl+clic (⌘+clic) su un link lo apre in un'altra scheda.
+          const a = (e.target as HTMLElement).closest?.('a.collegamento') as HTMLElement | null;
+          if (a && (e.ctrlKey || e.metaKey) && a.dataset.href) {
+            window.open(a.dataset.href, '_blank', 'noopener');
+            return true;
+          }
+          return false;
+        },
+      },
+    });
+    this.barra = new BarraFormato(this.editor, el, {
+      tipo: (v) => this.cambiaTipoQui(v),
+      tipoAttuale: () => this.tipoQui(),
+      avvisa: (m) => this.avvisa(m),
+    });
+    this.menu = new MenuContestuale(this.editor, el, {
+      tipo: (v) => this.cambiaTipoQui(v),
+      tipoAttuale: () => this.tipoQui(),
+      avvisa: (m) => this.avvisa(m),
+      link: () => this.barra.apriLink(),
+      alternativa: () => {
+        const r = this.rigaCorrente();
+        if (r?.node.type.name === 'riga') azioni.aggiungi(r.node.attrs.id, 'destra');
       },
     });
 
@@ -138,7 +223,17 @@ class ControlloreTesto {
 
   distruggi() {
     this.smetti();
+    this.barra.distruggi();
+    this.menu.distruggi();
     this.editor.destroy();
+  }
+
+  // ---------------------------------------------------------------- titoli richiudibili
+
+  private piega(id: Id) {
+    if (this.piegati.has(id)) this.piegati.delete(id);
+    else this.piegati.add(id);
+    this.editor.view.dispatch(this.editor.state.tr.setMeta(PIEGA, true).setMeta(DA_NUCLEO, true));
   }
 
   // ---------------------------------------------------------------- editor → nucleo
@@ -162,7 +257,28 @@ class ControlloreTesto {
   }
 
   private mdRiga(n: PMNode): string {
-    return n.attrs.grezzo ? n.textContent : scriviInLinea(iter(n));
+    return this.mdTratto(n, 0, n.content.size);
+  }
+
+  /** Il markdown di un tratto del contenuto di una riga (da/a: posizioni dentro la riga). */
+  private mdTratto(n: PMNode, da: number, a: number): string {
+    let forma = n.attrs.blocco as Forma | null;
+    if (forma?.tipo === 'elenco' && forma.intro && da > 0) forma = { ...forma, intro: false };
+    if (forma?.tipo === 'codice') return scriviBlocco(forma, n.textContent.slice(da, a).split('\n'));
+    if (n.attrs.grezzo) return n.textContent.slice(da, a);
+    if (!forma) return scriviInLinea(iter(n.content.cut(da, a)));
+    // Elenco o citazione: ogni riga è una voce, i segni si rimettono qui.
+    const testo = n.textContent;
+    const voci: string[] = [];
+    let i = da;
+    for (;;) {
+      const j = testo.indexOf('\n', i);
+      const fine = j < 0 || j >= a ? a : j;
+      voci.push(scriviInLinea(iter(n.content.cut(i, fine))));
+      if (fine === a) break;
+      i = fine + 1;
+    }
+    return scriviBlocco(forma, voci);
   }
 
   private esegui(c: Parameters<Nucleo['esegui']>[0], origine: string) {
@@ -274,7 +390,18 @@ class ControlloreTesto {
     }
     const attrs = this.attributiRiga(e);
     const testo = e.centro?.testo ?? '';
-    if (json) return { type: 'riga', attrs, content: attrs.grezzo ? (testo ? [{ type: 'text', text: testo }] : []) : segmentiJSON(testo) };
+    // Elenchi e citazioni semplici: le voci senza segni, una per riga.
+    const voci = attrs.blocco ? leggiBlocco(testo)!.voci : null;
+    if (voci && attrs.grezzo) {
+      const t = voci.join('\n');
+      if (json) return { type: 'riga', attrs, content: t ? [{ type: 'text', text: t }] : [] };
+      return schema.nodes.riga.create(attrs, t ? [schema.text(t)] : []);
+    }
+    if (json) {
+      if (voci) return { type: 'riga', attrs, content: voci.flatMap((v, k) => [...(k ? [{ type: 'text', text: '\n' }] : []), ...segmentiJSON(v)]) };
+      return { type: 'riga', attrs, content: attrs.grezzo ? (testo ? [{ type: 'text', text: testo }] : []) : segmentiJSON(testo) };
+    }
+    if (voci) return schema.nodes.riga.create(attrs, voci.flatMap((v, k) => [...(k ? [schema.text('\n')] : []), ...nodiInLinea(schema, v, false)]));
     return schema.nodes.riga.create(attrs, nodiInLinea(schema, testo, attrs.grezzo));
   }
 
@@ -288,9 +415,19 @@ class ControlloreTesto {
       const p = lato === 'sinistra' ? r.sinistra[r.sinistra.length - 1] : r.destra[0];
       anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? r.sinistra.length : r.sinistra.length + 2, totale: r.sinistra.length + r.destra.length + 1 };
     }
+    const c = r.centro;
+    let blocco = c && (c.tipo === 'elenco' || c.tipo === 'citazione' || c.tipo === 'codice') ? (leggiBlocco(c.testo)?.forma ?? null) : null;
+    // Paragrafo con un elenco attaccato sotto ("frase:\n- uno\n- due").
+    if (c && c.tipo === 'testo' && c.testo.includes('\n')) {
+      const f = leggiBlocco(c.testo)?.forma;
+      if (f?.tipo === 'elenco' && f.intro) blocco = f;
+    }
     return {
       id: r.id,
-      grezzo: !!r.centro && !TIPI_SEMPLICI.has(r.centro.tipo),
+      grezzo: !!c && !TIPI_SEMPLICI.has(c.tipo) && (!blocco || blocco.tipo === 'codice'),
+      blocco,
+      trasforma: c && TRASFORMABILI.has(c.tipo) ? c.tipo : null,
+      trasformato: !!(c && (c.grafico || c.slide)),
       nSx: r.sinistra.length,
       nDx: r.destra.length,
       vuoto: !r.centro,
@@ -349,7 +486,7 @@ class ControlloreTesto {
 
   private invio(forza = false): boolean {
     this.nucleo.chiudiPasso();
-    if (!this.editor.state.selection.empty) this.editor.commands.deleteSelection();
+    if (!this.editor.state.selection.empty && !this.cancellaSelezioneLunga()) this.editor.commands.deleteSelection();
     const r = this.rigaCorrente();
     if (!r) return true;
     const n = r.node;
@@ -358,17 +495,42 @@ class ControlloreTesto {
       this.vaiA(e?.creato);
       return true;
     }
-    if (n.attrs.grezzo && !forza) {
-      // Elenchi, tabelle, codice: Invio va a capo dentro il blocco (Ctrl+Invio per una riga nuova).
+    const id = n.attrs.id;
+    // "```" e Invio: comincia un blocco di codice.
+    if (!n.attrs.grezzo && !n.attrs.blocco && /^```[^`]*$/.test(n.textContent) && r.offset === n.content.size) {
+      this.cambiaTipo(id, 'codice', '');
+      return true;
+    }
+    if (n.attrs.blocco) {
+      if (forza) {
+        // Ctrl+Invio in un elenco: un paragrafo nuovo dopo l'elenco.
+        this.vaiA(this.esegui({ nome: 'NuovaRiga', dopo: id }, 'testo-struttura')?.creato);
+        return true;
+      }
+      // Nel codice le righe vuote servono: Invio va sempre a capo (si esce con Ctrl+Invio o ↓ in fondo).
+      if ((n.attrs.blocco as Forma).tipo === 'codice') return this.editor.commands.insertContent({ type: 'text', text: '\n' });
+      const t = n.textContent;
+      const inizio = t.lastIndexOf('\n', r.offset - 1) + 1;
+      const a = t.indexOf('\n', r.offset);
+      const vuota = inizio === (a < 0 ? t.length : a);
+      if (vuota && a < 0) {
+        // Invio su una voce vuota in fondo: si esce dall'elenco (o dalla citazione).
+        if (inizio === 0) this.cambiaTipo(id, 'testo');
+        else this.vaiA(this.esegui({ nome: 'DividiParagrafo', riga: id, prima: this.mdTratto(n, 0, inizio - 1), dopo: '' }, 'testo-struttura')?.creato);
+        return true;
+      }
       return this.editor.commands.insertContent({ type: 'text', text: '\n' });
     }
-    const id = n.attrs.id;
+    if (n.attrs.grezzo && !forza) {
+      // Tabelle, codice, elenchi complessi: Invio va a capo dentro il blocco (Ctrl+Invio per una riga nuova).
+      return this.editor.commands.insertContent({ type: 'text', text: '\n' });
+    }
     if (r.offset >= n.content.size) {
       const e = this.esegui({ nome: 'NuovaRiga', dopo: id }, 'testo-struttura');
       this.vaiA(e?.creato);
     } else {
-      const prima = n.attrs.grezzo ? n.textContent.slice(0, r.offset) : scriviInLinea(iter(n.content.cut(0, r.offset)));
-      const dopo = n.attrs.grezzo ? n.textContent.slice(r.offset) : scriviInLinea(iter(n.content.cut(r.offset)));
+      const prima = this.mdTratto(n, 0, r.offset);
+      const dopo = this.mdTratto(n, r.offset, n.content.size);
       const e = this.esegui({ nome: 'DividiParagrafo', riga: id, prima, dopo }, 'testo-struttura');
       this.vaiA(e?.creato);
     }
@@ -377,11 +539,15 @@ class ControlloreTesto {
 
   private cancellaIndietro(): boolean {
     const sel = this.editor.state.selection;
-    if (!sel.empty) return false;
+    if (!sel.empty) return this.cancellaSelezioneLunga();
     const r = this.rigaCorrente();
     if (!r || r.offset > 0) return false;
+    // ⌫ all'inizio di un titolo, di un elenco o di una citazione: torna paragrafo normale.
+    if (r.node.type.name === 'titolo' || (r.node.attrs.blocco && !r.node.attrs.blocco.intro)) {
+      this.cambiaTipo(r.node.attrs.id, 'testo');
+      return true;
+    }
     if (r.indice === 0) return true;
-    if (r.node.type.name === 'titolo') return true;
     const doc = this.editor.state.doc;
     const sopra = doc.child(r.indice - 1);
     if (sopra.type.name !== 'riga') return true;
@@ -396,9 +562,230 @@ class ControlloreTesto {
     return true;
   }
 
+  // ---------------------------------------------------------------- tipo dei blocchi
+
+  /** Il tipo del blocco dove sta il cursore, per la barra di formattazione. */
+  private tipoQui(): Destinazione | 'altro' | null {
+    const r = this.rigaCorrente();
+    if (!r) return null;
+    const n = r.node;
+    if (n.type.name === 'titolo') return Math.min(3, n.attrs.livello) as 1 | 2 | 3;
+    const b = n.attrs.blocco as Forma | null;
+    if (b?.tipo === 'elenco' && b.intro) return b.numerato ? 'elenco-numerato' : 'elenco';
+    if (b) return b.tipo === 'codice' ? 'codice' : b.tipo === 'citazione' ? 'citazione' : b.numerato ? 'elenco-numerato' : 'elenco';
+    if (n.attrs.grezzo) return 'altro';
+    return 'testo';
+  }
+
+  private cambiaTipoQui(verso: Destinazione): boolean {
+    const r = this.rigaCorrente();
+    if (!r) return true;
+    // Lo stesso tipo una seconda volta toglie il tipo (es. elenco → paragrafo).
+    this.cambiaTipo(r.node.attrs.id, this.tipoQui() === verso && verso !== 'testo' ? 'testo' : verso);
+    return true;
+  }
+
+  /** Cambia il tipo di un elemento; `base` = il testo da usare al posto di quello attuale. */
+  private cambiaTipo(id: Id, verso: Destinazione, base?: string): boolean {
+    const doc = this.editor.state.doc;
+    const n = trovaNodo(doc, id);
+    if (!n) return false;
+    let md: string;
+    if (base !== undefined) md = base;
+    else if (n.type.name === 'titolo') md = scriviInLinea(iter(n));
+    else {
+      if (n.attrs.grezzo && !n.attrs.blocco) {
+        this.avvisa('questo blocco (tabella, codice o elenco su più livelli) non cambia tipo da qui');
+        return false;
+      }
+      md = this.mdRiga(n);
+    }
+    const attuale = n.attrs.blocco as Forma | null;
+    let testo = convertiBlocco(md, verso);
+    let tipoIntro = false;
+    if (attuale?.tipo === 'elenco' && attuale.intro && (verso === 'elenco' || verso === 'elenco-numerato')) {
+      // Frase + punti: cambia solo lo stile dei punti, la frase resta.
+      const forma: Forma = verso === 'elenco' ? { tipo: 'elenco', numerato: false, segno: '-', intro: true } : { tipo: 'elenco', numerato: true, inizio: 1, delim: '.', intro: true };
+      testo = scriviBlocco(forma, leggiBlocco(md)!.voci);
+      tipoIntro = true;
+    }
+    if (verso === 'elenco' || verso === 'elenco-numerato') testo = this.staccaDaiVicini(id, testo, verso);
+    this.nucleo.chiudiPasso();
+    const tipo = tipoIntro ? 'testo' : typeof verso === 'number' ? 'titolo' : verso === 'elenco-numerato' ? 'elenco' : verso;
+    const e = this.esegui({ nome: 'CambiaTipo', elemento: id, in: tipo, testo }, 'testo-struttura');
+    if (!e) return false;
+    this.vaiA(id);
+    return true;
+  }
+
+  /**
+   * Due elenchi uno sotto l'altro con lo stesso segno, nel file, diventerebbero un elenco solo:
+   * se il vicino usa "-" questo usa "*" (e ")" invece di "." per i numeri).
+   */
+  private staccaDaiVicini(id: Id, testo: string, verso: Destinazione): string {
+    const corpo = this.nucleo.leggi().corpo;
+    const i = corpo.findIndex((e) => e.id === id);
+    const vicini = [corpo[i - 1], corpo[i + 1]].map((e) => (e?.tipo === 'riga' && e.centro?.tipo === 'elenco' ? leggiBlocco(e.centro.testo)?.forma : null));
+    if (verso === 'elenco' && vicini.some((f) => f?.tipo === 'elenco' && !f.numerato && f.segno === '-')) return testo.replace(/^- /gm, '* ');
+    if (verso === 'elenco-numerato' && vicini.some((f) => f?.tipo === 'elenco' && f.numerato && f.delim === '.')) return testo.replace(/^(\d+)\. /gm, '$1) ');
+    return testo;
+  }
+
+  /** "- ", "1. ", "> ", "# " all'inizio di un paragrafo: diventa elenco, citazione o titolo. */
+  private scorciatoiaBlocco(): boolean {
+    if (!this.editor.state.selection.empty) return false;
+    const r = this.rigaCorrente();
+    if (!r || r.node.type.name !== 'riga' || r.node.attrs.grezzo || r.node.attrs.blocco) return false;
+    const verso = SCORCIATOIE_BLOCCO[r.node.textContent.slice(0, r.offset)];
+    if (!verso) return false;
+    if ((verso === 'elenco' || verso === 'elenco-numerato') && this.attaccaAlParagrafoSopra(r, verso)) return true;
+    return this.cambiaTipo(r.node.attrs.id, verso, scriviInLinea(iter(r.node.content.cut(r.offset))));
+  }
+
+  /** ↓ alla fine di un blocco di codice che è l'ultimo del documento: un paragrafo nuovo sotto. */
+  private giuInFondo(): boolean {
+    const r = this.rigaCorrente();
+    if (!r || (r.node.attrs.blocco as Forma | null)?.tipo !== 'codice' || !this.editor.state.selection.empty) return false;
+    if (r.offset < r.node.content.size || r.indice < this.editor.state.doc.childCount - 1) return false;
+    this.nucleo.chiudiPasso();
+    this.vaiA(this.esegui({ nome: 'NuovaRiga', dopo: r.node.attrs.id }, 'testo-struttura')?.creato);
+    return true;
+  }
+
+  /** Tab e Maiusc+Tab nei blocchi di codice: rientro di 2 spazi (della riga o delle righe selezionate). */
+  private rientro(verso: 1 | -1): boolean {
+    const r = this.rigaCorrente();
+    const forma = r?.node.attrs.blocco as Forma | null;
+    if (!r || forma?.tipo !== 'codice') return false;
+    const { state } = this.editor;
+    const sel = state.selection;
+    if (sel.$to.index(0) !== r.indice) return true;
+    if (verso === 1 && sel.empty) {
+      this.editor.view.dispatch(state.tr.insertText('  '));
+      return true;
+    }
+    const inizioNodo = sel.$from.start();
+    const testo = r.node.textContent;
+    const da = sel.$from.parentOffset;
+    const a = sel.$to.parentOffset;
+    const inizi: number[] = [];
+    let i = testo.lastIndexOf('\n', da - 1) + 1;
+    for (;;) {
+      inizi.push(i);
+      const j = testo.indexOf('\n', i);
+      if (j < 0 || j >= a) break;
+      i = j + 1;
+    }
+    let tr = state.tr;
+    for (const k of inizi.reverse()) {
+      if (verso === 1) tr = tr.insertText('  ', inizioNodo + k);
+      else {
+        const togli = testo.startsWith('  ', k) ? 2 : testo[k] === ' ' ? 1 : 0;
+        if (togli) tr = tr.delete(inizioNodo + k, inizioNodo + k + togli);
+      }
+    }
+    if (tr.docChanged) this.editor.view.dispatch(tr);
+    return true;
+  }
+
+  /**
+   * Cancella una selezione che va da un paragrafo a un altro (anche Ctrl+A): un solo comando del
+   * nucleo, quindi un solo ↶. Restituisce false se la selezione sta dentro un solo paragrafo.
+   */
+  private cancellaSelezioneLunga(): boolean {
+    const { state } = this.editor;
+    const sel = state.selection;
+    if (sel.empty) return false;
+    const doc = state.doc;
+    const $a = doc.resolve(sel.from).depth === 0 ? doc.resolve(Math.min(sel.from + 1, doc.content.size)) : sel.$from;
+    const $b = doc.resolve(sel.to).depth === 0 ? doc.resolve(Math.max(sel.to - 1, 0)) : sel.$to;
+    const i = $a.index(0);
+    const j = $b.index(0);
+    if (i === j && sel.$from.depth >= 1) return false;
+    const primo = doc.child(i);
+    const ultimo = doc.child(j);
+    const daQui = $a.parentOffset;
+    let prima: string;
+    if (primo.type.name === 'titolo') prima = daQui === 0 ? '' : '#'.repeat(primo.attrs.livello) + ' ' + scriviInLinea(iter(primo.content.cut(0, daQui)));
+    else prima = this.mdTratto(primo, 0, daQui);
+    const dopo = ultimo.type.name === 'titolo' ? scriviInLinea(iter(ultimo.content.cut($b.parentOffset))) : this.mdTratto(ultimo, $b.parentOffset, ultimo.content.size);
+    this.nucleo.chiudiPasso();
+    if (i === j) {
+      // Tutto il documento è un solo paragrafo (Ctrl+A): basta svuotarlo.
+      this.editor.view.dispatch(state.tr.delete($a.pos, $b.pos));
+      return true;
+    }
+    const e = this.esegui({ nome: 'CancellaTratto', primo: primo.attrs.id, ultimo: ultimo.attrs.id, prima, dopo }, 'testo-struttura');
+    if (!e) return true;
+    // Il cursore torna dove cominciava la selezione.
+    const nuovo = this.editor.state.doc;
+    nuovo.forEach((n, off) => {
+      if (n.attrs.id === primo.attrs.id) {
+        const p = off + 1 + Math.min(daQui, n.content.size);
+        this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(nuovo, p)).scrollIntoView().setMeta(DA_NUCLEO, true));
+      }
+    });
+    return true;
+  }
+
+  /**
+   * "- " all'inizio di una riga che segue un paragrafo: il punto si attacca a quel paragrafo
+   * (frase + punti = una riga sola, e una slide "titolo e punti"), invece di fare una riga nuova.
+   */
+  private attaccaAlParagrafoSopra(r: NonNullable<ReturnType<ControlloreTesto['rigaCorrente']>>, verso: Destinazione): boolean {
+    if (r.indice === 0) return false;
+    const corpo = this.nucleo.leggi().corpo;
+    const qui = corpo.find((e) => e.id === r.node.attrs.id);
+    const sopra = this.editor.state.doc.child(r.indice - 1);
+    if (!qui || qui.tipo !== 'riga' || qui.sinistra.length || qui.destra.length) return false;
+    if (sopra.type.name !== 'riga' || sopra.attrs.grezzo || sopra.attrs.vuoto) return false;
+    const formaSopra = sopra.attrs.blocco as Forma | null;
+    if (formaSopra && formaSopra.tipo !== 'elenco') return false;
+    const mdSopra = this.mdRiga(sopra);
+    if (!formaSopra && (mdSopra.includes('\n') || mdSopra.trim() === '')) return false;
+    // Il segno del punto nuovo: quello dell'elenco che c'è già, altrimenti "- " o "1. ".
+    const forma: Forma = formaSopra ?? (verso === 'elenco' ? { tipo: 'elenco', numerato: false, segno: '-', intro: true } : { tipo: 'elenco', numerato: true, inizio: 1, delim: '.', intro: true });
+    const voci = formaSopra ? leggiBlocco(mdSopra)!.voci : [mdSopra];
+    const prima = scriviBlocco(forma, [...voci, '']);
+    const resto = r.node.content.size - r.offset;
+    this.nucleo.chiudiPasso();
+    const e = this.esegui({ nome: 'CancellaTratto', primo: sopra.attrs.id, ultimo: r.node.attrs.id, prima, dopo: scriviInLinea(iter(r.node.content.cut(r.offset))) }, 'testo-struttura');
+    if (!e) return false;
+    const doc = this.editor.state.doc;
+    doc.forEach((n, off) => {
+      if (n.attrs.id === sopra.attrs.id) this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(doc, off + 1 + n.content.size - resto)).setMeta(DA_NUCLEO, true));
+    });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- incollare
+
+  private incolla(t: string): boolean {
+    const view = this.editor.view;
+    this.cancellaSelezioneLunga();
+    const r0 = this.rigaCorrente();
+    const piuParagrafi = /\n[ \t]*\n/.test(t.trim());
+    if (!piuParagrafi || !r0 || r0.node.type.name !== 'riga' || r0.node.attrs.grezzo) {
+      // Un solo paragrafo (o dentro un titolo, una tabella, un elenco): si incolla come testo.
+      view.dispatch(view.state.tr.insertText(r0?.node.attrs.grezzo ? t : t.replace(/\n{2,}/g, '\n')));
+      return true;
+    }
+    if (!view.state.selection.empty && !this.cancellaSelezioneLunga()) this.editor.commands.deleteSelection();
+    const r = this.rigaCorrente()!;
+    const n = r.node;
+    const pulito = t.replace(/^\n+|\s+$/g, '');
+    // Gli spazi all'inizio (es. " seguito") restano attaccati al testo prima del cursore.
+    const spazi = pulito.match(/^[ \t]*/)![0];
+    const elementi = leggiMarkdown(pulito.slice(spazi.length) + '\n').documento.corpo as Elemento[];
+    this.nucleo.chiudiPasso();
+    const e = this.esegui({ nome: 'Incolla', riga: n.attrs.id, prima: this.mdTratto(n, 0, r.offset) + spazi, dopo: this.mdTratto(n, r.offset, n.content.size), elementi }, 'testo-struttura');
+    if (e) this.vaiA(e.creato, false);
+    return true;
+  }
+
   private cancellaAvanti(): boolean {
     const sel = this.editor.state.selection;
-    if (!sel.empty) return false;
+    if (!sel.empty) return this.cancellaSelezioneLunga();
     const r = this.rigaCorrente();
     if (!r || r.offset < r.node.content.size) return false;
     const doc = this.editor.state.doc;
@@ -444,5 +831,5 @@ export function leggiTitolo(md: string): { livello: number; testo: string } {
 
 function segmentiJSON(md: string) {
   if (!md) return [];
-  return leggiInLinea(md).map((s) => ({ type: 'text', text: s.testo, marks: s.segni.map((x) => ({ type: x })) }));
+  return leggiInLinea(md).map((s) => ({ type: 'text', text: s.testo, marks: s.segni.map((x) => (x === 'link' ? { type: x, attrs: { href: s.href } } : { type: x })) }));
 }

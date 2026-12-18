@@ -39,13 +39,25 @@ export const DocumentoBranch = Node.create({
 export const Titolo = Node.create({
   name: 'titolo',
   content: 'text*',
-  marks: 'bold italic code md',
+  marks: 'link bold italic strike code md',
   defining: true,
   addAttributes() {
     return { id: { default: null }, livello: { default: 1 } };
   },
   renderHTML({ node }) {
     return [`h${Math.min(3, node.attrs.livello)}`, { 'data-id': node.attrs.id, class: 'titolo' }, 0];
+  },
+});
+
+/** Link: l'indirizzo non si vede nel testo; Ctrl+clic (⌘+clic) lo apre. */
+export const Collegamento = Mark.create({
+  name: 'link',
+  inclusive: false,
+  addAttributes() {
+    return { href: { default: '' } };
+  },
+  renderHTML({ mark }) {
+    return ['a', { class: 'collegamento', 'data-href': mark.attrs.href, title: `${mark.attrs.href} · Ctrl+clic per aprire` }, 0];
   },
 });
 
@@ -61,7 +73,7 @@ export function creaRiga(azioni: AzioniRiga) {
   return Node.create({
     name: 'riga',
     content: 'text*',
-    marks: 'bold italic code md',
+    marks: 'link bold italic strike code md',
     code: false,
     whitespace: 'pre',
     addAttributes() {
@@ -76,6 +88,11 @@ export function creaRiga(azioni: AzioniRiga) {
         pos: { default: 1 },
         tot: { default: 1 },
         anteprima: { default: null },
+        /** Elenco o citazione semplice, mostrati senza segni: la forma per rimetterli. */
+        blocco: { default: null },
+        /** Il paragrafo si può trasformare in grafico o slide: 'tabella' | 'elenco' | 'citazione' | 'immagine'. */
+        trasforma: { default: null },
+        trasformato: { default: false },
       };
     },
     renderHTML() {
@@ -94,6 +111,7 @@ class VistaRiga implements NodeView {
   private bandierina: HTMLElement;
   private antSx: HTMLElement;
   private antDx: HTMLElement;
+  private azioniRiga: HTMLElement;
   private node: PMNode;
   private firma = '';
 
@@ -118,7 +136,11 @@ class VistaRiga implements NodeView {
     this.contentDOM = document.createElement('div');
     this.contentDOM.className = 'centro';
     corpo.append(this.contentDOM);
-    this.dom.append(this.bandierina, this.margine, corpo, this.antSx, this.antDx);
+    // + e ◇ stanno fuori dal bordo destro del foglio, a metà altezza del paragrafo.
+    this.azioniRiga = document.createElement('div');
+    this.azioniRiga.className = 'azioni-riga';
+    this.azioniRiga.contentEditable = 'false';
+    this.dom.append(this.bandierina, this.margine, corpo, this.antSx, this.antDx, this.azioniRiga);
     this.disegna();
   }
 
@@ -138,12 +160,17 @@ class VistaRiga implements NodeView {
     this.dom.classList.toggle('grezzo', !!a.grezzo);
     this.dom.classList.toggle('con-alternative', conAlternative);
     this.dom.classList.toggle('con-anteprima', !!ant);
+    const blocco = a.blocco as { tipo: string; numerato?: boolean; intro?: boolean } | null;
+    this.dom.classList.toggle('con-intro', !!blocco?.intro);
+    this.dom.classList.toggle('blocco-elenco', blocco?.tipo === 'elenco');
+    this.dom.classList.toggle('numerato', !!blocco?.numerato);
+    this.dom.classList.toggle('blocco-citazione', blocco?.tipo === 'citazione');
     const vuoto = this.node.content.size === 0;
     const unico = !!a.unico;
     this.contentDOM.classList.toggle('vuoto', vuoto && (!!a.vuoto || unico));
     this.contentDOM.dataset.segnaposto = unico ? 'Comincia a scrivere…' : a.vuoto ? 'Centro vuoto: scrivi qui, oppure scorri ‹ ›' : '';
 
-    const firma = JSON.stringify([a.id, a.nSx, a.nDx, a.pos, a.tot, ant && { ...ant, testo: undefined }]);
+    const firma = JSON.stringify([a.id, a.nSx, a.nDx, a.pos, a.tot, a.trasforma, a.trasformato, ant && { ...ant, testo: undefined }]);
     if (firma !== this.firma) {
       this.firma = firma;
       const voci: HTMLElement[] = [];
@@ -159,8 +186,13 @@ class VistaRiga implements NodeView {
         voci.push(sx, pos, dx);
         if (a.tot > 3) voci.push(bottone('≡', 'Scegli quale paragrafo della riga mettere al centro', () => this.menu(), 'scegli'));
       }
+      // Il + nel margine serve solo quando fuori dal foglio non c'è posto (finestra stretta, telefono).
       voci.push(bottone('+', 'Nuova alternativa accanto a questo paragrafo', () => this.azioni.aggiungi(a.id, 'destra'), 'piu'));
       this.margine.replaceChildren(...voci);
+      const fuori: HTMLElement[] = [];
+      if (a.trasforma) fuori.push(bottone(a.trasformato ? '◆' : '◇', a.trasformato ? 'Trasformato: vedi grafico o slide' : 'Si può trasformare in grafico o slide', () => this.trasforma(), 'trasforma'));
+      fuori.push(bottone('+', 'Nuova alternativa accanto a questo paragrafo', () => this.azioni.aggiungi(a.id, 'destra'), 'piu'));
+      this.azioniRiga.replaceChildren(...fuori);
     }
     this.disegnaAnteprima(this.antSx, ant?.lato === 'sinistra' ? ant : null);
     this.disegnaAnteprima(this.antDx, ant?.lato === 'destra' ? ant : null);
@@ -209,6 +241,45 @@ class VistaRiga implements NodeView {
     });
     el.replaceChildren(testa, t, piede);
     requestAnimationFrame(() => cresci(t));
+  }
+
+  /** Il ◇: per ora dice che cosa si potrà fare di questo paragrafo e quando arriva. */
+  private trasforma() {
+    if (this.azioniRiga.querySelector('.menu-trasforma')) return;
+    const voci = TRASFORMAZIONI[this.node.attrs.trasforma as string] ?? [];
+    const m = document.createElement('div');
+    m.className = 'menu-trasforma galleggiante';
+    m.setAttribute('role', 'dialog');
+    const t = document.createElement('div');
+    t.className = 'titolo-menu';
+    t.textContent = 'Trasforma';
+    m.append(t);
+    for (const [cosa, modelli, fase] of voci) {
+      const r = document.createElement('div');
+      r.className = 'voce-trasforma';
+      r.innerHTML = '<span class="cosa"></span><span class="modelli"></span><span class="fase"></span>';
+      (r.children[0] as HTMLElement).textContent = cosa;
+      (r.children[1] as HTMLElement).textContent = modelli;
+      (r.children[2] as HTMLElement).textContent = fase;
+      m.append(r);
+    }
+    const nota = document.createElement('p');
+    nota.className = 'nota-trasforma';
+    nota.textContent = 'Il grafico o la slide resteranno legati a questo paragrafo e si aggiorneranno da soli.';
+    m.append(nota);
+    this.azioniRiga.append(m);
+    const via = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === 'Escape' : !m.contains(e.target as globalThis.Node)) chiudi();
+    };
+    const chiudi = () => {
+      m.remove();
+      document.removeEventListener('mousedown', via, true);
+      document.removeEventListener('keydown', via, true);
+    };
+    setTimeout(() => {
+      document.addEventListener('mousedown', via, true);
+      document.addEventListener('keydown', via, true);
+    });
   }
 
   private menu() {
@@ -262,6 +333,16 @@ class VistaRiga implements NodeView {
   }
 }
 
+const TRASFORMAZIONI: Record<string, [string, string, string][]> = {
+  tabella: [
+    ['Grafico', 'Barre, linee, torta, tabella curata', 'fase 3'],
+    ['Slide', 'Titolo e grafico, grafico e punti', 'fase 4'],
+  ],
+  elenco: [['Slide', 'Titolo e punti, confronto', 'fase 4']],
+  citazione: [['Slide', 'Citazione', 'fase 4']],
+  immagine: [['Slide', 'Immagine con didascalia, solo immagine', 'fase 4']],
+};
+
 function etichetta(a: Anteprima) {
   return `Alternativa ${a.posizione}/${a.totale}`;
 }
@@ -311,6 +392,8 @@ export const SoloComandi = Extension.create({
             const x = a.child(i);
             const y = b.child(i);
             if (x !== y && (x.type !== y.type || x.attrs.id !== y.attrs.id)) return false;
+            // Tabelle e codice restano senza formattazione: nel file non avrebbe dove andare.
+            if (x !== y && y.attrs.grezzo && x.textContent === y.textContent) return false;
           }
           return true;
         },
