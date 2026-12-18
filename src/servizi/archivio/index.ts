@@ -42,6 +42,9 @@ export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
     try {
       const [h] = await (window as any).showOpenFilePicker({ types: TIPI, excludeAcceptAllOption: false, startIn: 'documents', id: 'branch' });
       const f: File = await h.getFile();
+      // Il permesso di scrivere si chiede subito (serve un gesto della persona): poi il
+      // salvataggio automatico può riscrivere il file senza domande.
+      await permesso(h, true);
       return { testo: await f.text(), posto: { nome: f.name, maniglia: h } };
     } catch (e: any) {
       if (e?.name === 'AbortError') return null;
@@ -63,6 +66,7 @@ export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
 export async function salva(posto: Posto | null, testo: string): Promise<{ posto: Posto; modo: Modo } | null> {
   if (posto?.maniglia) {
     try {
+      await permesso(posto.maniglia, true); // dopo una riapertura il browser chiede di nuovo
       const w = await posto.maniglia.createWritable();
       await w.write(testo);
       await w.close();
@@ -88,6 +92,43 @@ export async function salvaConNome(testo: string, nome: string): Promise<{ posto
   }
   scarica(testo, nome);
   return { posto: { nome }, modo: 'scaricato' };
+}
+
+/** Il permesso di scrivere sul file. Con `chiedi` lo domanda (solo dopo un gesto della persona). */
+export async function permesso(maniglia: any, chiedi: boolean): Promise<boolean> {
+  try {
+    if (!maniglia?.queryPermission) return !!maniglia;
+    if ((await maniglia.queryPermission({ mode: 'readwrite' })) === 'granted') return true;
+    return chiedi && (await maniglia.requestPermission({ mode: 'readwrite' })) === 'granted';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Riscrive il file senza aprire finestre: per il salvataggio automatico. Restituisce false se non
+ * si può (niente salvataggio diretto, permesso negato): allora resta la copia nel browser.
+ */
+export async function scriviSulFile(posto: Posto | null, testo: string): Promise<boolean> {
+  if (!posto?.maniglia || !(await permesso(posto.maniglia, false))) return false;
+  try {
+    const w = await posto.maniglia.createWritable();
+    await w.write(testo);
+    await w.close();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Rilegge un file già aperto prima (dai recenti). */
+export async function rileggi(maniglia: any): Promise<string | null> {
+  try {
+    if (!(await permesso(maniglia, true))) return null;
+    return await (await maniglia.getFile()).text();
+  } catch {
+    return null;
+  }
 }
 
 function scarica(testo: string, nome: string) {

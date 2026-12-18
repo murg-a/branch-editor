@@ -8,11 +8,12 @@ import { conteggiTronco, titoloDocumento } from '../nucleo/calcoli';
 import { leggiMarkdown, scriviMarkdown } from '../motori/traduttore-md';
 import { variabiliCSS, type Aspetto } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
+import * as riserva from '../servizi/riserva';
 import { VistaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { STATO_MAPPA_INIZIALE, type StatoMappa } from '../viste/mappa/geometria';
 import { documentoDiProva } from './documento-prova';
-import { Testata, type VoceMenu } from './Testata';
+import { Testata, type TitoloMenu, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
 import { leggiPreferenze, salvaPreferenze, type Preferenze } from './preferenze';
 import esempio from '../../test/esempi/01-esempio-specifica.md?raw';
@@ -36,6 +37,18 @@ export function App() {
   const cambiaMappa = useCallback((s: Partial<StatoMappa>) => setStatoMappa((m) => ({ ...m, ...s })), []);
   const conteggi = useMemo(() => conteggiTronco(doc), [doc.corpo]);
   const modificato = useRef(false);
+  // Copia nel browser e salvataggio automatico: lavorano a battitura ferma, con i valori di adesso.
+  const chiave = useRef(riserva.nuovaChiave());
+  const postoRef = useRef<archivio.Posto | null>(null);
+  postoRef.current = posto;
+  const prefRef = useRef(pref);
+  prefRef.current = pref;
+  const giro = useRef(0); // cresce a ogni modifica: un salvataggio vecchio non segna "Salvato"
+  const attesaCopia = useRef(0);
+  const attesaFile = useRef(0);
+  const avvisatoFile = useRef(false);
+  const toccato = useRef(false); // la persona ha già aperto o scritto qualcosa: niente ripresa
+  const [recenti, setRecenti] = useState<riserva.Copia[]>([]);
 
   if (PROVE) (window as any).__branchNucleo = nucleo;
 
@@ -65,7 +78,10 @@ export function App() {
         if (a.origine === 'apri') return;
         if (a.dopo.corpo !== a.prima.corpo || a.dopo.intestazione !== a.prima.intestazione || a.dopo.attesa !== a.prima.attesa) {
           modificato.current = true;
+          toccato.current = true;
+          giro.current++;
           setStato((s) => (s === 'nuovo' ? s : 'modificato'));
+          pianifica();
         }
       }),
     [nucleo],
@@ -75,20 +91,79 @@ export function App() {
     if (PROVE) (window as any).__branchLatenze = [...((window as any).__branchLatenze ?? []), ms];
   }, []);
 
-  const sostituisci = (documento: ReturnType<typeof documentoVuoto>, p: archivio.Posto | null, s: Stato) => {
+  const aggiornaRecenti = () => riserva.elenco().then(setRecenti);
+
+  /** Scrive subito la copia nel browser del documento aperto. */
+  const scriviCopia = (salvata: boolean) => {
+    clearTimeout(attesaCopia.current);
+    const d = nucleo.leggi();
+    const p = postoRef.current;
+    return riserva
+      .scrivi({ chiave: chiave.current, nome: p?.nome ?? nomeFile(titoloDocumento(d)), testo: scriviMarkdown(d), quando: Date.now(), salvata, maniglia: p?.maniglia })
+      .then(aggiornaRecenti);
+  };
+
+  /** Dopo una modifica: copia nel browser fra poco, e (se acceso) salvataggio sul file. */
+  function pianifica() {
+    clearTimeout(attesaCopia.current);
+    attesaCopia.current = window.setTimeout(() => scriviCopia(false), 800);
+    clearTimeout(attesaFile.current);
+    if (prefRef.current.autosalva && postoRef.current?.maniglia) attesaFile.current = window.setTimeout(autosalva, 1500);
+  }
+
+  async function autosalva() {
+    const g = giro.current;
+    const p = postoRef.current;
+    if (!modificato.current || !p?.maniglia) return;
+    const ok = await archivio.scriviSulFile(p, scriviMarkdown(nucleo.leggi()));
+    if (!ok) {
+      if (!avvisatoFile.current) avvisa('Il salvataggio automatico non può scrivere sul file: premi Ctrl+S. Intanto le modifiche sono al sicuro nella copia del browser.');
+      avvisatoFile.current = true;
+      return;
+    }
+    avvisatoFile.current = false;
+    if (g !== giro.current || postoRef.current !== p) return; // nel frattempo si è scritto ancora
+    modificato.current = false;
+    setStato('salvato');
+    scriviCopia(true);
+  }
+
+  const sostituisci = (documento: ReturnType<typeof documentoVuoto>, p: archivio.Posto | null, s: Stato, k = riserva.nuovaChiave()) => {
+    clearTimeout(attesaCopia.current);
+    clearTimeout(attesaFile.current);
     nucleo.esegui({ nome: 'SostituisciDocumento', documento }, 'apri');
+    chiave.current = k;
+    postoRef.current = p;
     setPosto(p);
     setStato(s);
-    modificato.current = false;
+    modificato.current = s === 'modificato';
+    avvisatoFile.current = false;
+    toccato.current = true;
     setVersione((v) => v + 1);
   };
 
-  const puoiLasciare = () => !modificato.current || window.confirm('Il documento ha modifiche non salvate. Vuoi lasciarlo lo stesso?');
+  // Le modifiche sono già nella copia del browser: prima di cambiare documento la si scrive
+  // subito e si chiede solo se il file vero resterebbe indietro.
+  const puoiLasciare = () => {
+    if (modificato.current) scriviCopia(false);
+    return !modificato.current || window.confirm('Il file non ha le ultime modifiche (restano nella copia del browser, fra i Recenti). Vuoi aprire un altro documento?');
+  };
 
-  const carica = (testo: string, p: archivio.Posto | null) => {
+  const carica = (testo: string, p: archivio.Posto | null, s: Stato = p ? 'salvato' : 'nuovo', k?: string) => {
     const { documento, riparazioni } = leggiMarkdown(testo);
-    sostituisci(documento, p, p ? 'salvato' : 'nuovo');
+    sostituisci(documento, p, s, k);
     for (const r of riparazioni) avvisa(`Riparato (riga ${r.riga}): ${r.messaggio}`);
+  };
+
+  /** Un file aperto ritrova la sua copia nel browser (stesso file): così i Recenti non si doppiano. */
+  const caricaFile = async (testo: string, p: archivio.Posto) => {
+    const c = await riserva.cercaPerFile(p.nome, p.maniglia);
+    if (c && !c.salvata && c.testo !== testo) {
+      // La copia ha modifiche che il file non ha: la si lascia nei Recenti, non si sovrascrive.
+      carica(testo, p);
+      avvisa(`Nel browser c’è una copia di «${c.nome}» con modifiche non salvate: la trovi nei Recenti.`);
+    } else carica(testo, p, 'salvato', c?.chiave);
+    scriviCopia(true);
   };
 
   const nuovo = () => puoiLasciare() && sostituisci(documentoVuoto(), null, 'nuovo');
@@ -96,21 +171,75 @@ export function App() {
   const apri = async () => {
     if (!puoiLasciare()) return;
     const r = await archivio.apri();
-    if (r) carica(r.testo, r.posto);
+    if (r) caricaFile(r.testo, r.posto);
+  };
+  const apriRecente = async (c: riserva.Copia) => {
+    if (!puoiLasciare()) return;
+    const dalFile = c.maniglia ? await archivio.rileggi(c.maniglia) : null;
+    const p: archivio.Posto | null = c.maniglia && dalFile !== null ? { nome: c.nome, maniglia: c.maniglia } : c.maniglia || c.salvata ? { nome: c.nome } : null;
+    if (c.salvata && dalFile !== null) carica(dalFile, p, 'salvato', c.chiave);
+    else {
+      carica(c.testo, p, c.salvata ? 'salvato' : p ? 'modificato' : 'nuovo', c.chiave);
+      if (!c.salvata) {
+        modificato.current = true;
+        avvisa(`Ripreso «${c.nome}» con le modifiche non salvate.`);
+        pianifica();
+      } else if (c.maniglia) avvisa(`Il file «${c.nome}» non si può rileggere: aperta la copia del browser.`);
+    }
   };
   const salva = async (conNome: boolean) => {
+    clearTimeout(attesaFile.current);
+    const g = giro.current;
     const testo = scriviMarkdown(nucleo.leggi());
-    const suggerito = posto?.nome ?? nomeFile(titoloDocumento(nucleo.leggi()));
-    const r = conNome || !posto ? await archivio.salvaConNome(testo, suggerito) : await archivio.salva(posto, testo);
+    const p0 = postoRef.current;
+    const suggerito = p0?.nome ?? nomeFile(titoloDocumento(nucleo.leggi()));
+    const r = conNome || !p0 ? await archivio.salvaConNome(testo, suggerito) : await archivio.salva(p0, testo);
     if (!r) return;
+    postoRef.current = r.posto;
     setPosto(r.posto);
-    modificato.current = false;
-    setStato(r.modo === 'diretto' ? 'salvato' : 'scaricato');
+    avvisatoFile.current = false;
+    if (g === giro.current) {
+      modificato.current = false;
+      setStato(r.modo === 'diretto' ? 'salvato' : 'scaricato');
+    }
+    scriviCopia(g === giro.current);
     if (r.modo === 'scaricato') avvisa(archivio.spiegaModo());
   };
 
+  // All'avvio si riprende l'ultimo documento dalla copia del browser (se c'è).
+  useEffect(() => {
+    riserva.elenco().then((tutte) => {
+      setRecenti(tutte);
+      const c = tutte[0];
+      if (!c || toccato.current || (PROVE && !location.hash.includes('riprendi'))) return;
+      const p: archivio.Posto | null = c.maniglia || c.salvata ? { nome: c.nome, maniglia: c.maniglia } : null;
+      carica(c.testo, p, c.salvata ? 'salvato' : p ? 'modificato' : 'nuovo', c.chiave);
+      if (!c.salvata) avvisa(`Ripreso «${c.nome}» dalla copia nel browser, con le modifiche non salvate.`);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Chiudere la scheda: la copia si scrive subito; se il file resta indietro, il browser avvisa.
+  useEffect(() => {
+    const prima = (e: BeforeUnloadEvent) => {
+      if (!modificato.current) return;
+      scriviCopia(false);
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    const nascosta = () => {
+      if (document.visibilityState === 'hidden' && modificato.current) scriviCopia(false);
+    };
+    window.addEventListener('beforeunload', prima);
+    document.addEventListener('visibilitychange', nascosta);
+    return () => {
+      window.removeEventListener('beforeunload', prima);
+      document.removeEventListener('visibilitychange', nascosta);
+    };
+  });
+
   // Le prove automatiche caricano documenti senza passare dal menu.
-  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null) };
+  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null), riprendi: () => riserva.elenco().then((t) => t[0] && apriRecente(t[0])) };
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -133,12 +262,42 @@ export function App() {
 
   const titolo = titoloDocumento(doc) ?? (posto ? posto.nome.replace(/\.(md|markdown|txt)$/i, '') : 'Senza titolo');
   const parolaStato = { nuovo: 'Non salvato', salvato: 'Salvato', scaricato: 'Copia scaricata', modificato: 'Modifiche non salvate' }[stato];
+  const diretto = archivio.salvataggioDirettoDisponibile();
+  const spiegaStato = {
+    nuovo: 'Non è ancora un file: Ctrl+S per salvarlo. Intanto una copia è al sicuro nel browser.',
+    salvato: posto?.maniglia && pref.autosalva ? 'Salvato sul file; le prossime modifiche si salvano da sole.' : 'Salvato sul file.',
+    scaricato: 'Salvato come copia scaricata. ' + archivio.spiegaModo(),
+    modificato: 'Le modifiche sono nella copia del browser ma non ancora nel file: Ctrl+S per salvarle.',
+  }[stato];
 
-  const voci: (VoceMenu | '-')[] = [
+  const altri = recenti.filter((c) => c.chiave !== chiave.current).slice(0, 5);
+  const vociRecenti: (VoceMenu | TitoloMenu)[] = altri.length
+    ? [
+        { gruppo: 'Recenti' },
+        ...altri.map((c) => ({
+          etichetta: c.nome.replace(/\.(md|markdown|txt)$/i, ''),
+          nota: (c.maniglia ? 'file' : 'copia nel browser') + (c.salvata ? '' : ' · modifiche non salvate'),
+          azione: () => apriRecente(c),
+        })),
+      ]
+    : [];
+
+  const voci: (VoceMenu | TitoloMenu | '-')[] = [
     { etichetta: 'Nuovo', azione: nuovo },
     { etichetta: 'Apri…', scorciatoia: 'Ctrl+O', azione: apri },
     { etichetta: 'Salva', scorciatoia: 'Ctrl+S', azione: () => salva(false) },
     { etichetta: 'Salva con nome…', scorciatoia: 'Ctrl+Maiusc+S', azione: () => salva(true) },
+    {
+      etichetta: 'Salvataggio automatico',
+      spuntata: pref.autosalva,
+      nota: diretto ? undefined : 'non in questo browser',
+      azione: () => {
+        prefRef.current = { ...prefRef.current, autosalva: !pref.autosalva };
+        setPref((p) => ({ ...p, autosalva: !p.autosalva }));
+        if (!pref.autosalva && modificato.current) pianifica();
+      },
+    },
+    ...(vociRecenti.length ? (['-', ...vociRecenti] as (VoceMenu | TitoloMenu | '-')[]) : []),
     '-',
     { etichetta: 'Esporta…', arriva: 'fase 2' },
     { etichetta: 'Cronologia delle versioni', arriva: 'fase 2' },
@@ -150,7 +309,7 @@ export function App() {
 
   return (
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}`}>
-      <Testata titolo={titolo} stato={parolaStato} voci={voci} />
+      <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
       <main className="area">
         <div className="scorrimento">
           {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}

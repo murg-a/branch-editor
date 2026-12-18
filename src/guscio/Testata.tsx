@@ -10,9 +10,18 @@ export interface VoceMenu {
   azione?: () => void;
   /** Voce visibile ma non ancora attiva: dice quando arriva. */
   arriva?: string;
+  /** Voce che si accende e si spegne (✓). */
+  spuntata?: boolean;
+  /** Riga piccola sotto il nome (es. dove sta il file). */
+  nota?: string;
 }
 
-export function Testata({ titolo, stato, voci }: { titolo: string; stato: string; voci: (VoceMenu | '-')[] }) {
+/** Titolo di un gruppo di voci, senza azione. */
+export interface TitoloMenu {
+  gruppo: string;
+}
+
+export function Testata({ titolo, stato, spiegaStato, voci }: { titolo: string; stato: string; spiegaStato?: string; voci: (VoceMenu | TitoloMenu | '-')[] }) {
   const [aperto, setAperto] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const chiudi = useCallback(() => setAperto(false), []);
@@ -33,6 +42,10 @@ export function Testata({ titolo, stato, voci }: { titolo: string; stato: string
             {voci.map((v, i) =>
               v === '-' ? (
                 <div key={i} className="separatore" />
+              ) : 'gruppo' in v ? (
+                <div key={i} className="gruppo-menu">
+                  {v.gruppo}
+                </div>
               ) : (
                 <button
                   key={i}
@@ -45,7 +58,11 @@ export function Testata({ titolo, stato, voci }: { titolo: string; stato: string
                     v.azione?.();
                   }}
                 >
-                  <span>{v.etichetta}</span>
+                  <span className="nome-voce">
+                    {v.spuntata !== undefined && <span className="spunta">{v.spuntata ? '✓' : ''}</span>}
+                    {v.etichetta}
+                    {v.nota && <span className="nota-voce">{v.nota}</span>}
+                  </span>
                   <span className="scorciatoia">{v.arriva ?? v.scorciatoia}</span>
                 </button>
               ),
@@ -53,7 +70,9 @@ export function Testata({ titolo, stato, voci }: { titolo: string; stato: string
           </div>
         )}
       </div>
-      <span className="stato-salvataggio">{stato}</span>
+      <span className="stato-salvataggio" title={spiegaStato}>
+        {stato}
+      </span>
     </header>
   );
 }
