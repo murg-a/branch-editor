@@ -67,7 +67,7 @@ button:disabled { cursor: default; }
 .vista-mappa .scorrimento { overflow: hidden; }
 /* Il testo sfuma prima di arrivare alla barra. */
 .sfumatura { position: absolute; left: 0; right: 16px; bottom: 0; height: 36px; pointer-events: none; background: linear-gradient(to bottom, color-mix(in srgb, var(--scrivania) 0%, transparent), var(--scrivania)); }
-.vista-mappa .sfumatura, .vista-testo .sfumatura { display: none; }
+.vista-mappa .sfumatura { display: none; }
 
 /* ---- Barra in basso ---- */
 .barra { height: 48px; flex-shrink: 0; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; padding: 0 16px 4px; background: var(--scrivania); font-size: 13px; }

@@ -156,6 +156,7 @@
 .piede-anteprima button { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; color: var(--tenue); }
 .piede-anteprima button:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
 .piede-anteprima .al-centro { color: var(--accento); font-weight: 600; }
+.piede-anteprima .elimina { margin-left: auto; }
 .anteprima textarea {
   display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; overflow: hidden; padding: 0;
   font: inherit; color: var(--inchiostro);
@@ -164,7 +165,10 @@
 
 /* Finestra stretta: fuori dal foglio non c'è posto, il + torna nel margine accanto a ‹ ›. */
 @media (max-width: 900px) {
-  .riga .azioni-riga { display: none; }
+  /* Il ◇ resta, nel margine destro sotto ‹ ›; il + è già accanto a ‹ ›. */
+  .riga .azioni-riga { left: calc(100% + 14px); top: auto; bottom: 0; transform: none; }
+  .riga .azioni-riga .piu { display: none; }
+  .riga .azioni-riga:not(:has(.trasforma)) { display: none; }
   .riga .margine .piu { display: flex; opacity: 0; }
   .riga:hover .margine .piu, .riga:focus-within .margine .piu { opacity: 1; }
 }
@@ -177,6 +181,9 @@
   .riga:not(.con-alternative) .margine { display: none; }
   .riga:not(.con-alternative):focus-within .margine { display: flex; }
   .riga .margine .piu { opacity: 1; }
+  .riga .azioni-riga { position: static; flex-direction: row; justify-content: flex-end; order: 2; opacity: 1; }
+  .riga:not(:focus-within) .azioni-riga { display: none; }
+  .menu-trasforma { right: 0; top: auto; width: min(300px, 85vw); }
   .menu-alternative { left: auto; right: 0; width: min(320px, 85vw); }
   /* Sul telefono il confronto va in colonna: prima il centro, sotto l'alternativa. */
   .riga.con-anteprima { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
@@ -230,13 +237,4 @@
   .riga .margine { order: 2; }
   .riga .anteprima { order: 3; }
 }
-/* Il testo sfuma prima della barra dentro il foglio, nel colore del foglio (prima la sfumatura
-   era del colore della scrivania e sporcava il fondo del foglio). */
-.foglio::after {
-  content: ''; display: block; position: sticky; bottom: 0; height: 40px; pointer-events: none;
-  margin: 0 calc(-1 * var(--margine-foglio)) -40px;
-  background: linear-gradient(to bottom, color-mix(in srgb, var(--foglio) 0%, transparent), var(--foglio));
-}
-@media (max-width: 700px) {
-  .foglio::after { margin: 0 -24px -40px -32px; }
-}
+

@@ -26,6 +26,8 @@ export interface AzioniRiga {
   aggiungi(riga: string, lato: 'sinistra' | 'destra'): void;
   chiudiAnteprima(riga: string): void;
   portaAlCentro(riga: string, paragrafo: string): void;
+  /** Cancella l'alternativa aperta (si riprende con Ctrl+Z). */
+  elimina(riga: string, paragrafo: string): void;
   scriviAlternativa(riga: string, paragrafo: string, testo: string): void;
   elenco(riga: string): { id: string; estratto: string; centro: boolean }[];
 }
@@ -224,6 +226,7 @@ class VistaRiga implements NodeView {
     piede.append(
       bottone('Porta al centro', 'Questa alternativa diventa il paragrafo principale (come il 2° clic sulla freccia)', () => this.azioni.portaAlCentro(this.node.attrs.id, ant.id), 'al-centro'),
       bottone('Chiudi', 'Chiudi l’anteprima (Esc)', () => this.azioni.chiudiAnteprima(this.node.attrs.id), 'chiudi'),
+      bottone('Elimina', 'Cancella questa alternativa: nella riga resta il paragrafo al centro (Ctrl+Z per riaverla)', () => this.azioni.elimina(this.node.attrs.id, ant.id), 'elimina'),
     );
     const t = document.createElement('textarea');
     t.dataset.id = ant.id;

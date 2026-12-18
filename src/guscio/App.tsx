@@ -419,7 +419,7 @@ export function App() {
       add(S, { nome: 'Grassetto', tasti: 'Ctrl+B', fa: azioneTesto('grassetto') });
       add(S, { nome: 'Corsivo', tasti: 'Ctrl+I', fa: azioneTesto('corsivo') });
       add(S, { nome: 'Barrato', tasti: 'Ctrl+Maiusc+X', fa: azioneTesto('barrato') });
-      add(S, { nome: 'Codice nella riga', tasti: 'Ctrl+E', fa: azioneTesto('codice-in-linea') });
+      add(S, { nome: 'Monospazio nella frase (codice)', tasti: 'Ctrl+E', fa: azioneTesto('codice-in-linea') });
       add(S, { nome: 'Link…', fa: azioneTesto('link'), parole: 'collegamento indirizzo' });
       add(S, { nome: 'Paragrafo normale', tasti: 'Ctrl+Alt+0', fa: azioneTesto('paragrafo') });
       add(S, { nome: 'Titolo 1', tasti: 'Ctrl+Alt+1', fa: azioneTesto('titolo-1'), parole: 'capitolo' });
@@ -428,7 +428,7 @@ export function App() {
       add(S, { nome: 'Elenco puntato', tasti: 'Ctrl+Maiusc+8', fa: azioneTesto('elenco'), parole: 'lista punti' });
       add(S, { nome: 'Elenco numerato', tasti: 'Ctrl+Maiusc+7', fa: azioneTesto('elenco-numerato'), parole: 'lista' });
       add(S, { nome: 'Citazione', tasti: 'Ctrl+Maiusc+9', fa: azioneTesto('citazione') });
-      add(S, { nome: 'Blocco di codice', tasti: 'Ctrl+Alt+C', fa: azioneTesto('codice'), parole: 'monospazio' });
+      add(S, { nome: 'Blocco di codice (tutto il paragrafo)', tasti: 'Ctrl+Alt+C', fa: azioneTesto('codice'), parole: 'monospazio' });
       add(S, { nome: 'Richiudi tutte le sezioni', fa: azioneTesto('chiudi-sezioni'), parole: 'piega titoli' });
       add(S, { nome: 'Riapri tutte le sezioni', fa: azioneTesto('apri-sezioni'), parole: 'apri titoli' });
       const R = 'Righe e alternative';
@@ -461,13 +461,12 @@ export function App() {
   return (
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
-      <main className="area">
+      <main className={'area' + (indice ? ' con-indice' : '')}>
         <div className="scorrimento">
           {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
-        {indice && vista === 'mappa' && <div className="velo-pannello" onClick={() => setIndice(false)} />}
         {indice && (
           <PannelloIndice
             key={versione}

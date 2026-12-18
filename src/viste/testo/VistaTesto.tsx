@@ -121,6 +121,14 @@ class ControlloreTesto implements ManigliaTesto {
         this.anteprime.delete(riga);
         this.esegui({ nome: 'PortaAlCentro', riga, paragrafo }, 'testo-margine');
       },
+      elimina: (riga, paragrafo) => {
+        this.nucleo.chiudiPasso();
+        if (this.esegui({ nome: 'EliminaParagrafo', riga, paragrafo }, 'testo-margine')) {
+          this.anteprime.delete(riga);
+          this.aggiornaAttributi(new Set([riga]));
+          this.editor.commands.focus();
+        }
+      },
       scriviAlternativa: (riga, paragrafo, testo) => {
         this.esegui({ nome: 'ScriviTesto', riga, paragrafo, testo: testo.replace(/\n{2,}/g, '\n') }, 'testo-anteprima');
       },
@@ -585,7 +593,8 @@ class ControlloreTesto implements ManigliaTesto {
       id: r.id,
       grezzo: !!c && !TIPI_SEMPLICI.has(c.tipo) && (!blocco || blocco.tipo === 'codice'),
       blocco,
-      trasforma: c && TRASFORMABILI.has(c.tipo) ? c.tipo : null,
+      // Frase + punti (tipo "testo" con un elenco attaccato) è trasformabile come un elenco.
+      trasforma: c && TRASFORMABILI.has(c.tipo) ? c.tipo : blocco?.tipo === 'elenco' ? 'elenco' : null,
       trasformato: !!(c && (c.grafico || c.slide)),
       nSx: r.sinistra.length,
       nDx: r.destra.length,
