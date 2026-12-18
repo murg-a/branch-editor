@@ -77,7 +77,20 @@ const verifica = (nome, ok, d = '') => {
   verifica('Ctrl+S riscrive lo stesso file con la modifica', scritti[1]?.includes('Modifica.'));
   verifica('la testata dice “Salvato”', (await page.textContent('.testata')).includes('Salvato'));
   await page.keyboard.type(' Ancora.');
-  verifica('dopo una modifica la testata dice “Modifiche non salvate”', (await page.textContent('.testata')).includes('Modifiche non salvate'));
+  verifica('subito dopo una modifica la testata dice “Modifiche non salvate”', (await page.textContent('.testata')).includes('Modifiche non salvate'));
+  await page.waitForTimeout(1900);
+  const auto = await page.evaluate(() => window.__scritto);
+  verifica('salvataggio automatico: a battitura ferma il file si riscrive da solo', auto.length === 3 && auto[2].includes('Ancora.'));
+  verifica('dopo il salvataggio automatico la testata torna a “Salvato”', (await page.textContent('.testata')).includes('Salvato') && !(await page.textContent('.testata')).includes('Modifiche'));
+  // Spento dal menu, il file non si riscrive più da solo.
+  await page.click('.titolo-documento');
+  await page.click('.menu-documento button:has-text("Salvataggio automatico")');
+  await page.keyboard.press('Escape');
+  await page.click('.riga .centro');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Spento.');
+  await page.waitForTimeout(1900);
+  verifica('con il salvataggio automatico spento il file non si riscrive', (await page.evaluate(() => window.__scritto.length)) === 3 && (await page.textContent('.testata')).includes('Modifiche non salvate'));
   await page.keyboard.press('Control+s');
   await page.waitForTimeout(100);
   // Documento grande: andata e ritorno
@@ -94,5 +107,58 @@ const verifica = (nome, ok, d = '') => {
   const riscritto = await page.evaluate(() => window.__scritto.at(-1));
   verifica('200 pagine: salva, riapri, risalva = file identico', grande.length > 300000 && riscritto === grande, `${Math.round(grande.length / 1024)} KB`);
 }
+// C) copia nel browser: ripresa dopo la chiusura, Recenti, avviso alla chiusura
+{
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  await page.addInitScript(() => {
+    delete window.showSaveFilePicker;
+    delete window.showOpenFilePicker;
+  });
+  page.on('dialog', (d) => d.accept());
+  await page.goto(url);
+  await page.waitForSelector('.editor-branch');
+  await page.click('.riga .centro');
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Scritto prima di chiudere.');
+  await page.waitForTimeout(1200);
+  await page.goto(url.replace('#prove', '#prove-riprendi'));
+  await page.reload();
+  await page.waitForSelector('.editor-branch');
+  await page.waitForTimeout(500);
+  verifica('riaprendo la pagina riprende il documento dalla copia nel browser', (await page.textContent('.editor-branch')).includes('Scritto prima di chiudere.'));
+  // Nuovo documento: il precedente compare nei Recenti e si riapre da lì.
+  await page.click('.titolo-documento');
+  await page.click('.menu-documento button:has-text("Nuovo")');
+  await page.click('.riga .centro');
+  await page.keyboard.type('Secondo documento.');
+  await page.waitForTimeout(1200);
+  await page.click('.titolo-documento');
+  const voci = await page.textContent('.menu-documento');
+  verifica('il menu mostra i Recenti con il documento di prima', voci.includes('Recenti') && voci.includes('copia nel browser'));
+  await page.click('.menu-documento .gruppo-menu ~ button >> nth=0');
+  await page.waitForTimeout(300);
+  verifica('dai Recenti si riapre il documento di prima', (await page.textContent('.editor-branch')).includes('Scritto prima di chiudere.'));
+  await page.click('.titolo-documento');
+  await page.click('.menu-documento .gruppo-menu ~ button >> nth=0');
+  await page.waitForTimeout(300);
+  verifica('e anche il secondo è lì', (await page.textContent('.editor-branch')).includes('Secondo documento.'));
+  // Con un file aperto (copia scaricata) e modifiche non salvate, chiudere fa chiedere conferma.
+  await page.keyboard.press('Control+s').catch(() => {});
+  await page.waitForTimeout(200);
+  await page.click('.riga .centro');
+  await page.keyboard.type(' Altro.');
+  let chiesto = false;
+  page.removeAllListeners('dialog');
+  page.on('dialog', (d) => {
+    chiesto ||= d.type() === 'beforeunload';
+    d.accept();
+  });
+  await page.close({ runBeforeUnload: true });
+  await new Promise((r) => setTimeout(r, 500));
+  verifica('chiudendo con modifiche non salvate nel file il browser chiede conferma', chiesto);
+  await ctx.close();
+}
+
 await browser.close();
 process.exit(tutto ? 0 : 1);
