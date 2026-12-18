@@ -35,7 +35,7 @@ const Barrato = Strike.extend({
 });
 
 /** Inizio di riga che, seguito da uno spazio, cambia il tipo del paragrafo (come nel markdown). */
-const SCORCIATOIE_BLOCCO: Record<string, Destinazione> = { '-': 'elenco', '*': 'elenco', '+': 'elenco', '1.': 'elenco-numerato', '1)': 'elenco-numerato', '>': 'citazione', '#': 1, '##': 2, '###': 3 };
+const SCORCIATOIE_BLOCCO: Record<string, Destinazione> = { '```': 'codice', '-': 'elenco', '*': 'elenco', '+': 'elenco', '1.': 'elenco-numerato', '1)': 'elenco-numerato', '>': 'citazione', '#': 1, '##': 2, '###': 3 };
 
 export interface PropsVistaTesto {
   nucleo: Nucleo;
@@ -120,6 +120,7 @@ class ControlloreTesto {
         'Mod-Alt-1': () => this.cambiaTipoQui(1),
         'Mod-Alt-2': () => this.cambiaTipoQui(2),
         'Mod-Alt-3': () => this.cambiaTipoQui(3),
+        'Mod-Alt-c': () => this.cambiaTipoQui('codice'),
         'Mod-Shift-7': () => this.cambiaTipoQui('elenco-numerato'),
         'Mod-Shift-8': () => this.cambiaTipoQui('elenco'),
         'Mod-Shift-9': () => this.cambiaTipoQui('citazione'),
@@ -229,8 +230,9 @@ class ControlloreTesto {
 
   /** Il markdown di un tratto del contenuto di una riga (da/a: posizioni dentro la riga). */
   private mdTratto(n: PMNode, da: number, a: number): string {
-    if (n.attrs.grezzo) return n.textContent.slice(da, a);
     const forma = n.attrs.blocco as Forma | null;
+    if (forma?.tipo === 'codice') return scriviBlocco(forma, n.textContent.slice(da, a).split('\n'));
+    if (n.attrs.grezzo) return n.textContent.slice(da, a);
     if (!forma) return scriviInLinea(iter(n.content.cut(da, a)));
     // Elenco o citazione: ogni riga è una voce, i segni si rimettono qui.
     const testo = n.textContent;
@@ -357,6 +359,11 @@ class ControlloreTesto {
     const testo = e.centro?.testo ?? '';
     // Elenchi e citazioni semplici: le voci senza segni, una per riga.
     const voci = attrs.blocco ? leggiBlocco(testo)!.voci : null;
+    if (voci && attrs.grezzo) {
+      const t = voci.join('\n');
+      if (json) return { type: 'riga', attrs, content: t ? [{ type: 'text', text: t }] : [] };
+      return schema.nodes.riga.create(attrs, t ? [schema.text(t)] : []);
+    }
     if (json) {
       if (voci) return { type: 'riga', attrs, content: voci.flatMap((v, k) => [...(k ? [{ type: 'text', text: '\n' }] : []), ...segmentiJSON(v)]) };
       return { type: 'riga', attrs, content: attrs.grezzo ? (testo ? [{ type: 'text', text: testo }] : []) : segmentiJSON(testo) };
@@ -376,10 +383,10 @@ class ControlloreTesto {
       anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? r.sinistra.length : r.sinistra.length + 2, totale: r.sinistra.length + r.destra.length + 1 };
     }
     const c = r.centro;
-    const blocco = c && (c.tipo === 'elenco' || c.tipo === 'citazione') ? (leggiBlocco(c.testo)?.forma ?? null) : null;
+    const blocco = c && (c.tipo === 'elenco' || c.tipo === 'citazione' || c.tipo === 'codice') ? (leggiBlocco(c.testo)?.forma ?? null) : null;
     return {
       id: r.id,
-      grezzo: !!c && !TIPI_SEMPLICI.has(c.tipo) && !blocco,
+      grezzo: !!c && !TIPI_SEMPLICI.has(c.tipo) && (!blocco || blocco.tipo === 'codice'),
       blocco,
       trasforma: c && TRASFORMABILI.has(c.tipo) ? c.tipo : null,
       trasformato: !!(c && (c.grafico || c.slide)),
@@ -451,6 +458,11 @@ class ControlloreTesto {
       return true;
     }
     const id = n.attrs.id;
+    // "```" e Invio: comincia un blocco di codice.
+    if (!n.attrs.grezzo && !n.attrs.blocco && /^```[^`]*$/.test(n.textContent) && r.offset === n.content.size) {
+      this.cambiaTipo(id, 'codice', '');
+      return true;
+    }
     if (n.attrs.blocco) {
       if (forza) {
         // Ctrl+Invio in un elenco: un paragrafo nuovo dopo l'elenco.
@@ -519,7 +531,7 @@ class ControlloreTesto {
     const n = r.node;
     if (n.type.name === 'titolo') return Math.min(3, n.attrs.livello) as 1 | 2 | 3;
     const b = n.attrs.blocco as Forma | null;
-    if (b) return b.tipo === 'citazione' ? 'citazione' : b.numerato ? 'elenco-numerato' : 'elenco';
+    if (b) return b.tipo === 'codice' ? 'codice' : b.tipo === 'citazione' ? 'citazione' : b.numerato ? 'elenco-numerato' : 'elenco';
     if (n.attrs.grezzo) return 'altro';
     return 'testo';
   }
@@ -541,7 +553,7 @@ class ControlloreTesto {
     if (base !== undefined) md = base;
     else if (n.type.name === 'titolo') md = scriviInLinea(iter(n));
     else {
-      if (n.attrs.grezzo) {
+      if (n.attrs.grezzo && !n.attrs.blocco) {
         this.avvisa('questo blocco (tabella, codice o elenco su più livelli) non cambia tipo da qui');
         return false;
       }

@@ -9,7 +9,7 @@ const md = (n: Nucleo) => scriviMarkdown(n.leggi());
 
 describe('segni dei blocchi', () => {
   it('elenchi e citazioni semplici: andata e ritorno identici', () => {
-    for (const t of ['- uno\n- due', '* a\n* b', '1. a\n2. b\n3. c', '3) x\n4) y', '> citata\n>\n> ancora']) {
+    for (const t of ['- uno\n- due', '* a\n* b', '1. a\n2. b\n3. c', '3) x\n4) y', '> citata\n>\n> ancora', '```js\nlet a = 1;\n\nb()\n```', '~~~\nx\n~~~']) {
       const b = leggiBlocco(t)!;
       expect(b).not.toBeNull();
       expect(scriviBlocco(b.forma, b.voci)).toBe(t);
@@ -23,6 +23,8 @@ describe('segni dei blocchi', () => {
     expect(convertiBlocco('- uno\n- due', 'elenco-numerato')).toBe('1. uno\n2. due');
     expect(convertiBlocco('1. uno\n2. due', 'citazione')).toBe('> uno\n> due');
     expect(convertiBlocco('> uno', 'testo')).toBe('uno');
+    expect(convertiBlocco('riga uno\nriga due', 'codice')).toBe('```\nriga uno\nriga due\n```');
+    expect(convertiBlocco('```\nx = 1\n```', 'testo')).toBe('x = 1');
     expect(convertiBlocco('Un titolo', 2)).toBe('## Un titolo');
     expect(convertiBlocco('## Un titolo', 'testo')).toBe('Un titolo');
   });

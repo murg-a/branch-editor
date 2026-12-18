@@ -7,7 +7,8 @@
 export type Forma =
   | { tipo: 'elenco'; numerato: false; segno: string }
   | { tipo: 'elenco'; numerato: true; inizio: number; delim: '.' | ')' }
-  | { tipo: 'citazione' };
+  | { tipo: 'citazione' }
+  | { tipo: 'codice'; recinto: string; lingua: string };
 
 export interface Blocco {
   forma: Forma;
@@ -23,6 +24,12 @@ const CITA = /^>(?: (.*))?$/;
 export function leggiBlocco(testo: string): Blocco | null {
   const righe = testo.split('\n');
   if (!righe.length) return null;
+  // Codice tra due recinti ``` (o ~~~): si mostra solo quello che c'è dentro.
+  const r = righe[0].match(/^(`{3,}|~{3,})([^`]*)$/);
+  if (r) {
+    if (righe.length < 2 || righe[righe.length - 1] !== r[1]) return null;
+    return { forma: { tipo: 'codice', recinto: r[1], lingua: r[2] }, voci: righe.slice(1, -1) };
+  }
   let m = righe[0].match(PUNTO);
   if (m) {
     const segno = m[1];
@@ -60,6 +67,7 @@ export function leggiBlocco(testo: string): Blocco | null {
 
 /** Rimette i segni alle voci. */
 export function scriviBlocco(forma: Forma, voci: string[]): string {
+  if (forma.tipo === 'codice') return `${forma.recinto}${forma.lingua}\n${voci.join('\n')}\n${forma.recinto}`;
   if (forma.tipo === 'citazione') return voci.map((v) => (v ? '> ' + v : '>')).join('\n');
   if (!forma.numerato) return voci.map((v) => forma.segno + ' ' + v).join('\n');
   return voci.map((v, k) => `${forma.inizio + k}${forma.delim} ${v}`).join('\n');
@@ -74,7 +82,7 @@ export function senzaSegni(testo: string): string[] {
   return testo.split('\n').map((r) => r.replace(/^\s{0,3}(?:[-*+]|\d{1,9}[.)])[ \t]+/, '').replace(/^\s{0,3}>[ \t]?/, ''));
 }
 
-export type Destinazione = 'testo' | 'elenco' | 'elenco-numerato' | 'citazione' | 1 | 2 | 3;
+export type Destinazione = 'testo' | 'elenco' | 'elenco-numerato' | 'citazione' | 'codice' | 1 | 2 | 3;
 
 /** Il testo di un blocco trasformato in un altro tipo. */
 export function convertiBlocco(testo: string, verso: Destinazione): string {
@@ -88,6 +96,8 @@ export function convertiBlocco(testo: string, verso: Destinazione): string {
       return scriviBlocco({ tipo: 'elenco', numerato: true, inizio: 1, delim: '.' }, voci);
     case 'citazione':
       return scriviBlocco({ tipo: 'citazione' }, voci);
+    case 'codice':
+      return scriviBlocco({ tipo: 'codice', recinto: '```', lingua: '' }, voci);
     default:
       return '#'.repeat(verso) + ' ' + voci.join(' ').replace(/\s+/g, ' ').trim();
   }

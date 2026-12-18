@@ -28,6 +28,7 @@ const TIPI: [Destinazione, string, string][] = [
   ['elenco', '•', 'Elenco puntato · Ctrl+Maiusc+8'],
   ['elenco-numerato', '1.', 'Elenco numerato · Ctrl+Maiusc+7'],
   ['citazione', '“', 'Citazione · Ctrl+Maiusc+9'],
+  ['codice', 'Codice', 'Blocco di codice, in monospazio · Ctrl+Alt+C'],
 ];
 
 const ICONA_LINK =

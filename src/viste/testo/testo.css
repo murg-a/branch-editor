@@ -105,6 +105,7 @@
 .pulsante-formato.italic { font: italic 15px/1 var(--carattere-corpo); }
 .pulsante-formato.strike { text-decoration: line-through; }
 .pulsante-formato.code { font: 11px/1 var(--carattere-mono); }
+.pulsante-formato.tipo-codice { font: 11px/1 var(--carattere-mono); }
 .pulsante-formato.tipo-1, .pulsante-formato.tipo-2, .pulsante-formato.tipo-3 { font-weight: 600; font-size: 12px; }
 
 /* Il menu ≡ (righe con più di tre paragrafi). */
