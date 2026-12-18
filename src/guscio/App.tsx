@@ -3,15 +3,17 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Nucleo } from '../nucleo/comandi';
-import { documentoVuoto } from '../nucleo/modello';
-import { conteggiTronco, titoloDocumento } from '../nucleo/calcoli';
+import { documentoVuoto, type Id } from '../nucleo/modello';
+import { conteggiTronco, indiceCapitoli, titoloDocumento } from '../nucleo/calcoli';
 import { leggiMarkdown, scriviMarkdown } from '../motori/traduttore-md';
-import { variabiliCSS, type Aspetto } from '../motori/temi';
+import { NOMI_TEMI, TEMI, variabiliCSS, type Aspetto, type NomeTema } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import * as riserva from '../servizi/riserva';
-import { VistaTesto } from '../viste/testo/VistaTesto';
+import { VistaTesto, type AzioneTesto, type ManigliaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
-import { STATO_MAPPA_INIZIALE, type StatoMappa } from '../viste/mappa/geometria';
+import { PannelloIndice } from '../viste/indice/PannelloIndice';
+import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
+import { ElencoComandi, type VoceComando } from './ElencoComandi';
 import { documentoDiProva } from './documento-prova';
 import { Testata, type TitoloMenu, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
@@ -49,6 +51,15 @@ export function App() {
   const avvisatoFile = useRef(false);
   const toccato = useRef(false); // la persona ha già aperto o scritto qualcosa: niente ripresa
   const [recenti, setRecenti] = useState<riserva.Copia[]>([]);
+  // Pezzo 5: Indice, Struttura, concentrazione, elenco dei comandi.
+  const [indice, setIndice] = useState(false);
+  const [concentrazione, setConcentrazione] = useState(false);
+  const [comandi, setComandi] = useState(false);
+  const [attuale, setAttuale] = useState<Id | null>(null);
+  const [giroPieghe, setGiroPieghe] = useState(0);
+  const piegati = useMemo(() => new Set<Id>(), [versione]); // titoli chiusi, condivisi Testo ↔ Indice
+  const maniglia = useRef<ManigliaTesto | null>(null);
+  const pieghe = useCallback(() => setGiroPieghe((g) => g + 1), []);
 
   if (PROVE) (window as any).__branchNucleo = nucleo;
 
@@ -243,8 +254,33 @@ export function App() {
 
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      const mod = e.ctrlKey || e.metaKey;
       const t = e.key.toLowerCase();
+      if (e.key === 'Escape' && concentrazione && !comandi) return setConcentrazione(false);
+      if (mod && !e.altKey && !e.shiftKey && t === 'k') {
+        e.preventDefault();
+        return setComandi((c) => !c);
+      }
+      if (mod && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) {
+        e.preventDefault();
+        return alternaIndice();
+      }
+      if (mod && e.altKey && !e.shiftKey && (t === 's' || e.code === 'KeyS')) {
+        e.preventDefault();
+        return alternaStruttura();
+      }
+      if (mod && e.shiftKey && !e.altKey && (t === 'f' || e.code === 'KeyF')) {
+        e.preventDefault();
+        return alternaConcentrazione();
+      }
+      if (!mod || e.altKey) return;
+      // Annulla e ripeti anche fuori dal foglio (es. dopo aver spostato un capitolo dall'Indice).
+      // Nel foglio ci pensa l'editor, nella Mappa la mappa.
+      const fuori = !(e.target as HTMLElement)?.closest?.('.ProseMirror, input, textarea');
+      if (vista === 'testo' && fuori && (t === 'z' || t === 'y')) {
+        e.preventDefault();
+        return void (t === 'y' || e.shiftKey ? nucleo.ripeti('guscio') : nucleo.annulla('guscio'));
+      }
       if (t === 's') {
         e.preventDefault();
         salva(e.shiftKey);
@@ -253,12 +289,53 @@ export function App() {
         apri();
       } else if (e.key === '1' || e.key === '2') {
         e.preventDefault();
-        setVista(e.key === '1' ? 'testo' : 'mappa');
+        cambiaVista(e.key === '1' ? 'testo' : 'mappa');
       }
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
+
+  function cambiaVista(v: Vista) {
+    if (v !== 'testo') setConcentrazione(false);
+    setVista(v);
+  }
+  function alternaIndice() {
+    setConcentrazione(false);
+    setIndice((i) => !i);
+  }
+  function alternaStruttura() {
+    if (vista === 'mappa') cambiaMappa({ struttura: !statoMappa.struttura });
+    else setPref((p) => ({ ...p, struttura: !p.struttura }));
+  }
+  function alternaConcentrazione() {
+    if (vista !== 'testo') return avvisa('La concentrazione è per la vista Testo: Ctrl+1 per tornarci.');
+    setConcentrazione((c) => {
+      if (!c) {
+        setIndice(false);
+        requestAnimationFrame(() => maniglia.current && (document.querySelector('.editor-branch') as HTMLElement | null)?.focus());
+      }
+      return !c;
+    });
+  }
+  /** Dall'Indice (o da Ctrl+K): va a un titolo. */
+  const vai = (id: Id) => {
+    if (vista === 'testo') {
+      maniglia.current?.vai(id);
+      // Su uno schermo stretto l'indice copre il testo: si chiude.
+      if (window.innerWidth < 900) setIndice(false);
+    } else {
+      const el = document.querySelector(`.mappa-scorrimento [data-id="${id}"]`) as HTMLElement | null;
+      el?.scrollIntoView({ block: 'start' });
+    }
+  };
+  const piega = (id: Id) => {
+    if (piegati.has(id)) piegati.delete(id);
+    else piegati.add(id);
+    pieghe();
+    maniglia.current?.ridisegnaPieghe();
+  };
+  const azioneTesto = (a: AzioneTesto) => () => maniglia.current?.azione(a);
 
   const titolo = titoloDocumento(doc) ?? (posto ? posto.nome.replace(/\.(md|markdown|txt)$/i, '') : 'Senza titolo');
   const parolaStato = { nuovo: 'Non salvato', salvato: 'Salvato', scaricato: 'Copia scaricata', modificato: 'Modifiche non salvate' }[stato];
@@ -307,16 +384,111 @@ export function App() {
 
   const cambiaAspetto = useCallback((a: Partial<Aspetto>) => setPref((p) => ({ ...p, aspetto: { ...p.aspetto, ...a } })), []);
 
+  /** Le voci dell'elenco dei comandi: si costruiscono solo quando l'elenco è aperto. */
+  const vociComandi = (): VoceComando[] => {
+    const v: VoceComando[] = [];
+    const add = (gruppo: string, x: Omit<VoceComando, 'gruppo' | 'id'> & { id?: string }) => v.push({ id: x.id ?? gruppo + ':' + x.nome, gruppo, ...x });
+    const D = 'Documento';
+    add(D, { nome: 'Nuovo documento', fa: nuovo, parole: 'crea vuoto' });
+    add(D, { nome: 'Apri…', tasti: 'Ctrl+O', fa: apri, parole: 'file carica' });
+    add(D, { nome: 'Salva', tasti: 'Ctrl+S', fa: () => salva(false), parole: 'file' });
+    add(D, { nome: 'Salva con nome…', tasti: 'Ctrl+Maiusc+S', fa: () => salva(true), parole: 'file copia' });
+    add(D, { nome: 'Salvataggio automatico', acceso: pref.autosalva, fa: () => (voci.find((x) => x !== '-' && 'etichetta' in x && x.etichetta === 'Salvataggio automatico') as VoceMenu).azione!(), parole: 'autosalva' });
+    add(D, { nome: 'Esporta…', arriva: 'fase 2', parole: 'docx odt pdf word' });
+    add(D, { nome: 'Cronologia delle versioni', arriva: 'fase 2', parole: 'storia versioni' });
+    add(D, { nome: 'Cerca nel documento', arriva: 'fase 2', parole: 'trova sostituisci' });
+    add(D, { nome: 'Apri il documento d’esempio', fa: apriEsempio });
+    for (const c of altri) add(D, { id: 'recente:' + c.chiave, nome: 'Apri recente: ' + c.nome.replace(/\.(md|markdown|txt)$/i, ''), fa: () => apriRecente(c) });
+
+    const V = 'Viste e pannelli';
+    add(V, { nome: 'Vista Testo', tasti: 'Ctrl+1', acceso: vista === 'testo', fa: () => cambiaVista('testo') });
+    add(V, { nome: 'Vista Mappa', tasti: 'Ctrl+2', acceso: vista === 'mappa', fa: () => cambiaVista('mappa') });
+    add(V, { nome: 'Vista Slide', arriva: 'fase 4', parole: 'presentazione' });
+    add(V, { nome: 'Indice', tasti: 'Ctrl+\\', acceso: indice, fa: alternaIndice, parole: 'capitoli titoli pannello sommario' });
+    add(V, { nome: vista === 'mappa' ? 'Numeri dei paragrafi §' : 'Struttura § (numeri e segni del markdown)', tasti: 'Ctrl+Alt+S', acceso: vista === 'mappa' ? statoMappa.struttura : pref.struttura, fa: alternaStruttura, parole: 'paragrafo numeri markdown tecnica' });
+    if (vista === 'testo') {
+      add(V, { nome: 'Monospazio nella Struttura', acceso: pref.mono, fa: () => setPref((p) => ({ ...p, mono: !p.mono, struttura: !p.mono ? true : p.struttura })), parole: 'mono codice carattere' });
+      add(V, { nome: 'Concentrazione', tasti: 'Ctrl+Maiusc+F', acceso: concentrazione, fa: alternaConcentrazione, parole: 'focus scrivi silenzio' });
+    }
+    add(V, { nome: 'Elenco dei comandi', tasti: 'Ctrl+K', parole: 'aiuto scorciatoie' , fa: () => setComandi(true) });
+
+    if (vista === 'testo') {
+      const S = 'Scrittura';
+      add(S, { nome: 'Annulla', tasti: 'Ctrl+Z', fa: azioneTesto('annulla') });
+      add(S, { nome: 'Ripeti', tasti: 'Ctrl+Y', fa: azioneTesto('ripeti') });
+      add(S, { nome: 'Grassetto', tasti: 'Ctrl+B', fa: azioneTesto('grassetto') });
+      add(S, { nome: 'Corsivo', tasti: 'Ctrl+I', fa: azioneTesto('corsivo') });
+      add(S, { nome: 'Barrato', tasti: 'Ctrl+Maiusc+X', fa: azioneTesto('barrato') });
+      add(S, { nome: 'Codice nella riga', tasti: 'Ctrl+E', fa: azioneTesto('codice-in-linea') });
+      add(S, { nome: 'Link…', fa: azioneTesto('link'), parole: 'collegamento indirizzo' });
+      add(S, { nome: 'Paragrafo normale', tasti: 'Ctrl+Alt+0', fa: azioneTesto('paragrafo') });
+      add(S, { nome: 'Titolo 1', tasti: 'Ctrl+Alt+1', fa: azioneTesto('titolo-1'), parole: 'capitolo' });
+      add(S, { nome: 'Titolo 2', tasti: 'Ctrl+Alt+2', fa: azioneTesto('titolo-2'), parole: 'sezione' });
+      add(S, { nome: 'Titolo 3', tasti: 'Ctrl+Alt+3', fa: azioneTesto('titolo-3') });
+      add(S, { nome: 'Elenco puntato', tasti: 'Ctrl+Maiusc+8', fa: azioneTesto('elenco'), parole: 'lista punti' });
+      add(S, { nome: 'Elenco numerato', tasti: 'Ctrl+Maiusc+7', fa: azioneTesto('elenco-numerato'), parole: 'lista' });
+      add(S, { nome: 'Citazione', tasti: 'Ctrl+Maiusc+9', fa: azioneTesto('citazione') });
+      add(S, { nome: 'Blocco di codice', tasti: 'Ctrl+Alt+C', fa: azioneTesto('codice'), parole: 'monospazio' });
+      add(S, { nome: 'Richiudi tutte le sezioni', fa: azioneTesto('chiudi-sezioni'), parole: 'piega titoli' });
+      add(S, { nome: 'Riapri tutte le sezioni', fa: azioneTesto('apri-sezioni'), parole: 'apri titoli' });
+      const R = 'Righe e alternative';
+      add(R, { nome: 'Nuova alternativa a questo paragrafo', fa: azioneTesto('alternativa'), parole: 'ramo versione' });
+      add(R, { nome: 'Guarda l’alternativa a sinistra', tasti: 'Alt+←', fa: azioneTesto('guarda-sinistra'), parole: 'scorri ramo anteprima' });
+      add(R, { nome: 'Guarda l’alternativa a destra', tasti: 'Alt+→', fa: azioneTesto('guarda-destra'), parole: 'scorri ramo anteprima' });
+      add(R, { nome: 'Manda il centro a sinistra', tasti: 'Alt+Maiusc+←', fa: azioneTesto('manda-sinistra'), parole: 'ramo sposta' });
+      add(R, { nome: 'Manda il centro a destra', tasti: 'Alt+Maiusc+→', fa: azioneTesto('manda-destra'), parole: 'ramo sposta' });
+    } else {
+      const M = 'Mappa';
+      add(M, { nome: 'Ingrandisci', tasti: 'Ctrl++', fa: () => cambiaMappa({ zoom: zoomVicino(statoMappa.zoom, 1), panX: 0 }), parole: 'zoom' });
+      add(M, { nome: 'Riduci', tasti: 'Ctrl+−', fa: () => cambiaMappa({ zoom: zoomVicino(statoMappa.zoom, -1), panX: 0 }), parole: 'zoom' });
+      add(M, { nome: 'Vedi tutto', tasti: 'Ctrl+0', fa: () => cambiaMappa({ zoom: ZOOM[0], panX: 0 }), parole: 'zoom intero' });
+      add(M, { nome: 'Torna al tronco', tasti: 'Home', fa: () => cambiaMappa({ panX: 0 }) });
+      add(M, { nome: 'Colonna In attesa', acceso: statoMappa.attesa, fa: () => cambiaMappa({ attesa: !statoMappa.attesa }), parole: 'pannello destra' });
+      add(M, { nome: 'Annulla', tasti: 'Ctrl+Z', fa: () => nucleo.annulla('mappa') });
+      add(M, { nome: 'Ripeti', tasti: 'Ctrl+Y', fa: () => nucleo.ripeti('mappa') });
+    }
+
+    const A = 'Aspetto';
+    for (const t of Object.keys(TEMI) as NomeTema[]) add(A, { nome: 'Tema ' + NOMI_TEMI[t].toLowerCase(), acceso: pref.aspetto.tema === t, fa: () => cambiaAspetto({ tema: t }), parole: 'colori' });
+    add(A, { nome: 'Carattere serif', acceso: pref.aspetto.faccia === 'serif', fa: () => cambiaAspetto({ faccia: 'serif' }), parole: 'font garamond' });
+    add(A, { nome: 'Carattere sans', acceso: pref.aspetto.faccia === 'sans', fa: () => cambiaAspetto({ faccia: 'sans' }), parole: 'font' });
+    add(A, { nome: 'Foglio', acceso: pref.aspetto.foglio, fa: () => cambiaAspetto({ foglio: !pref.aspetto.foglio }), parole: 'pagina' });
+
+    for (const c of indiceCapitoli(nucleo.leggi().corpo)) add('Vai al capitolo', { id: 'vai:' + c.id, nome: (c.numero ? c.numero + ' ' : '') + (c.testo || 'Titolo vuoto'), fa: () => vai(c.id), parole: 'titolo vai' });
+    return v;
+  };
+
   return (
-    <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}`}>
+    <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
       <main className="area">
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
+        {indice && vista === 'mappa' && <div className="velo-pannello" onClick={() => setIndice(false)} />}
+        {indice && (
+          <PannelloIndice
+            key={versione}
+            nucleo={nucleo}
+            avvisa={avvisa}
+            piegati={piegati}
+            giroPieghe={giroPieghe}
+            piega={piega}
+            vai={vai}
+            attuale={vista === 'testo' ? attuale : null}
+            numeri={vista === 'mappa' ? statoMappa.struttura : pref.struttura}
+            chiudi={() => setIndice(false)}
+          />
+        )}
       </main>
+      {concentrazione && (
+        <button className="esci-concentrazione" onClick={() => setConcentrazione(false)}>
+          Esci dalla concentrazione · Esc
+        </button>
+      )}
+      {comandi && <ElencoComandi voci={vociComandi()} chiudi={() => setComandi(false)} avvisa={avvisa} />}
       <div className="avvisi" role="status">
         {avvisi.map((a) => (
           <div key={a.id} className="avviso">
@@ -326,7 +498,7 @@ export function App() {
       </div>
       <Barra
         vista={vista}
-        cambiaVista={setVista}
+        cambiaVista={cambiaVista}
         conteggi={conteggi}
         conteggio={pref.conteggio}
         cambiaConteggio={(c) => setPref((p) => ({ ...p, conteggio: c }))}
@@ -334,6 +506,12 @@ export function App() {
         cambiaAspetto={cambiaAspetto}
         mappa={statoMappa}
         cambiaMappa={cambiaMappa}
+        indice={indice}
+        cambiaIndice={alternaIndice}
+        struttura={pref.struttura}
+        cambiaStruttura={alternaStruttura}
+        mono={pref.mono}
+        cambiaMono={() => setPref((p) => ({ ...p, mono: !p.mono }))}
       />
     </div>
   );

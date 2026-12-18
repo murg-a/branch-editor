@@ -7,8 +7,8 @@
 
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent } from 'react';
 import type { Comando, Destinazione, Lato, Nucleo } from '../../nucleo/comandi';
-import type { Documento, Elemento, Id, Paragrafo, Riga, Titolo } from '../../nucleo/modello';
-import { testoLeggibile } from '../../nucleo/calcoli';
+import { livelloTitolo, type Documento, type Elemento, type Id, type Paragrafo, type Riga, type Titolo } from '../../nucleo/modello';
+import { numeraStruttura, testoLeggibile } from '../../nucleo/calcoli';
 import { GEOMETRIA, passoLaterale, zoomVicino, type Geometria, type StatoMappa, type Zoom } from './geometria';
 import './mappa.css';
 
@@ -44,35 +44,6 @@ function descriviBlocco(p: Paragrafo): string | null {
   return null;
 }
 
-// ---------------------------------------------------------------- numerazione
-
-interface Numeri {
-  titoli: Map<Id, string>;
-  paragrafi: Map<Id, number>;
-}
-function numera(corpo: readonly Elemento[]): Numeri {
-  const titoli = new Map<Id, string>();
-  const paragrafi = new Map<Id, number>();
-  const contatori = [0, 0, 0, 0, 0, 0];
-  let s = 0;
-  for (const e of corpo) {
-    if (e.tipo === 'titolo') {
-      const liv = Math.max(1, Math.min(6, livello(e)));
-      contatori[liv - 1]++;
-      for (let k = liv; k < 6; k++) contatori[k] = 0;
-      const parti = contatori.slice(0, liv);
-      // Livelli saltati (es. ## senza #) non lasciano "0." in testa.
-      while (parti.length > 1 && parti[0] === 0) parti.shift();
-      titoli.set(e.id, liv === 1 ? `${parti[0]}.` : parti.join('.'));
-    } else if (e.centro) paragrafi.set(e.id, ++s);
-  }
-  return { titoli, paragrafi };
-}
-function livello(t: Titolo): number {
-  const m = t.testo.match(/^(#{1,6})/);
-  if (m) return m[1].length;
-  return t.testo.trim().endsWith('=') ? 1 : 2;
-}
 function testoTitolo(t: Titolo): string {
   return leggibile(t.testo.replace(/^#{1,6}[ \t]*/, '').replace(/[ \t]*#*[ \t]*$/, '').split('\n').filter((r) => !/^[=-]+\s*$/.test(r)).join(' '));
 }
@@ -132,7 +103,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
     return stretto ? { ...g, Tw: Math.max(120, Math.min(g.Tw, larghezza - 2 * g.bm - 2 * g.m)) } : g;
   }, [z, stretto, larghezza]);
   const TL = (stretto ? G.m + G.bm : G.m + G.bw + G.gl) + stato.panX;
-  const numeri = useMemo(() => numera(doc.corpo), [doc.corpo]);
+  const numeri = useMemo(() => numeraStruttura(doc.corpo), [doc.corpo]);
 
   // Quanto si può scorrere di lato: fin dove arrivano i rami.
   const limiti = useMemo(() => {
@@ -344,7 +315,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
 
 const RigaTitolo = memo(function RigaTitolo({ t, G, TL, numero, segno, sopra }: { t: Titolo; G: Geometria; TL: number; numero?: string; segno: string | null; sopra: (el: Elemento, e: DragEvent<HTMLDivElement>) => void }) {
   return (
-    <div className={'riga-titolo' + (segno ? ' segno-' + segno : '')} role="heading" aria-level={Math.min(6, livello(t))} style={{ height: G.hh }} onDragOver={(e) => sopra(t, e)}>
+    <div className={'riga-titolo' + (segno ? ' segno-' + segno : '')} data-id={t.id} role="heading" aria-level={Math.min(6, livelloTitolo(t))} style={{ height: G.hh }} onDragOver={(e) => sopra(t, e)}>
       <div className="doppio-filetto" style={{ top: Math.round(G.hh / 2) }} aria-hidden="true" />
       <span className="etichetta-titolo" style={{ left: TL - 4, top: Math.round(G.hh / 2), fontSize: G.hfs }}>
         {numero ? numero + ' ' : ''}
@@ -477,7 +448,7 @@ const RigaMappa = memo(function RigaMappa({
   }
 
   return (
-    <div className={'riga-mappa' + (segno ? ' segno-' + segno : '')} style={{ minHeight: n > 1 ? (completo ? G.bh + 14 : G.bh) : 0 }} onDragOver={(e) => sopra(r, e)}>
+    <div data-id={r.id} className={'riga-mappa' + (segno ? ' segno-' + segno : '')} style={{ minHeight: n > 1 ? (completo ? G.bh + 14 : G.bh) : 0 }} onDragOver={(e) => sopra(r, e)}>
       {rami.flatMap(({ p, off }) => scheda(p, off))}
       {numero !== undefined && (
         <span className="numero-paragrafo" aria-hidden="true" style={{ left: TL - G.bm + 4, top: G.secY }}>

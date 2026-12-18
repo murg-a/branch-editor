@@ -59,7 +59,19 @@ export const DIMENSIONE_MAX = 20;
  * testo resta della stessa misura a vista.
  */
 export function pxTesto(pt: number, faccia: Faccia): number {
-  return Math.round(((pt * 4) / 3) * (faccia === 'serif' ? 1.1 : 0.9) * 10) / 10;
+  return Math.round(((pt * 4) / 3) * FATTORE_FACCIA[faccia] * 10) / 10;
+}
+const FATTORE_FACCIA: Record<Faccia, number> = { serif: 1.1, sans: 0.9 };
+
+/**
+ * Interlinea e spazio tra paragrafi come multipli della dimensione disegnata. La distanza tra le
+ * righe è quella del serif (com'era); il sans, disegnato più piccolo, ha un multiplo più grande:
+ * così le righe restano alla stessa distanza e il testo non si stringe cambiando faccia.
+ */
+export function righeTesto(a: Pick<Aspetto, 'interlinea' | 'faccia'>): { riga: number; paragrafo: number } {
+  const il = INTERLINEA[a.interlinea];
+  const f = FATTORE_FACCIA[a.faccia] / FATTORE_FACCIA.serif;
+  return { riga: Math.round((il.riga / f) * 1000) / 1000, paragrafo: Math.round((il.paragrafo / f) * 1000) / 1000 };
 }
 
 export interface Aspetto {
@@ -81,7 +93,7 @@ export const ASPETTO_PREDEFINITO: Aspetto = { tema: 'chiaro', faccia: 'serif', p
 /** Tutte le variabili CSS che servono a disegnare con un certo aspetto. */
 export function variabiliCSS(a: Aspetto): Record<string, string> {
   const t = TEMI[a.tema];
-  const il = INTERLINEA[a.interlinea];
+  const il = righeTesto(a);
   const z = a.zoom / 100;
   return {
     '--foglio': t.foglio,
@@ -97,6 +109,8 @@ export function variabiliCSS(a: Aspetto): Record<string, string> {
     '--testo': Math.round(pxTesto(a.pt, a.faccia) * z * 10) / 10 + 'px',
     '--interlinea': String(il.riga),
     '--spazio-paragrafo': il.paragrafo + 'em',
+    // Il monospazio (tabelle, codice) ha la stessa misura con serif e con sans.
+    '--mono-em': Math.round((0.72 * FATTORE_FACCIA.serif) / FATTORE_FACCIA[a.faccia] * 1000) / 1000 + 'em',
     '--larghezza-foglio': Math.round(LARGHEZZA_FOGLIO * z) + 'px',
     '--margine-foglio': Math.round(((LARGHEZZA_FOGLIO - COLONNA[a.colonna]) / 2) * z) + 'px',
     '--schema-colori': a.tema === 'scuro' ? 'dark' : 'light',

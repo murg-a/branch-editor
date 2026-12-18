@@ -1,0 +1,54 @@
+/* Pannello Indice: colore del foglio, filetto sottile a destra, ancorato (raggio 0, niente ombra).
+   Si apre sopra la scrivania e non sposta il foglio. Misure svizzere: 240 px, voci da 32. */
+
+.pannello {
+  position: absolute; top: 0; bottom: 0; width: 240px; z-index: 12;
+  background: var(--foglio); color: var(--inchiostro); display: flex; flex-direction: column;
+  font: 13px/1.4 var(--carattere-ui);
+}
+.pannello-indice { left: 0; border-right: 1px solid var(--filetto); }
+
+.schede-pannello { display: flex; align-items: stretch; gap: 16px; height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--filetto); flex-shrink: 0; }
+.scheda-pannello { font: 600 11px/1 var(--carattere-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.scheda-pannello[aria-selected='true'] { color: var(--inchiostro); border-bottom-color: var(--inchiostro); }
+.scheda-pannello:disabled { opacity: .55; }
+.chiudi-pannello { margin-left: auto; align-self: center; width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--tenue); }
+.chiudi-pannello:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
+.consiglio-giu:hover::after { bottom: auto; top: 30px; }
+
+.lista-indice { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1 1 0; }
+.riga-indice { display: flex; align-items: center; position: relative; padding-right: 8px; }
+.riga-indice.preso { opacity: .4; }
+/* Dove andrà il capitolo: una linea d'inchiostro di 2 px. */
+.riga-indice.segno-prima::before, .riga-indice.segno-dopo::after { content: ''; position: absolute; left: 8px; right: 8px; height: 2px; background: var(--inchiostro); pointer-events: none; }
+.riga-indice.segno-prima::before { top: -1px; }
+.riga-indice.segno-dopo::after { bottom: -1px; }
+
+.piega-indice { width: 16px; height: 24px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: var(--tenue); border-radius: 4px; }
+button.piega-indice:hover { color: var(--inchiostro); }
+.piega-indice svg { fill: currentColor; }
+.piega-indice.chiuso svg { transform: rotate(-90deg); }
+
+.voce-indice {
+  flex: 1 1 auto; min-width: 0; min-height: 32px; display: flex; align-items: baseline; gap: 8px; padding: 6px 8px; text-align: left;
+  border-left: 2px solid transparent; color: var(--inchiostro); cursor: pointer;
+}
+.voce-indice:hover { background: color-mix(in srgb, var(--tenue) 12%, transparent); }
+.voce-indice.attuale { border-left-color: var(--inchiostro); font-weight: 600; }
+.voce-indice.livello-1 { font-weight: 600; }
+.voce-indice.livello-3, .voce-indice.livello-4 { color: var(--tenue); }
+.voce-indice.attuale.livello-3, .voce-indice.attuale.livello-4 { color: var(--inchiostro); }
+.testo-indice { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.numero-indice { font: 400 10px/1 var(--carattere-mono); color: var(--tenue); font-variant-numeric: tabular-nums; flex-shrink: 0; }
+.riga-indice[draggable='true'] .voce-indice:active { cursor: grabbing; }
+
+.indice-vuoto { margin: 16px; color: var(--tenue); font-size: 13px; line-height: 1.5; }
+.indice-vuoto kbd { font: 11px var(--carattere-mono); border: 1px solid var(--filetto); border-radius: 4px; padding: 0 4px; }
+.aiuto-indice { margin: 0; padding: 8px 16px 12px; color: var(--tenue); font-size: 11px; border-top: 1px solid var(--filetto); flex-shrink: 0; }
+
+/* Nella Mappa l'indice serve soprattutto a spostare i capitoli: un velo copre la mappa. */
+.velo-pannello { position: absolute; inset: 0; z-index: 11; background: color-mix(in srgb, var(--scrivania) 62%, transparent); }
+
+@media (max-width: 640px) {
+  .pannello { width: min(280px, 86vw); box-shadow: 0 10px 28px rgba(0, 0, 0, .18); }
+}

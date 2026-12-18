@@ -223,3 +223,99 @@ export function creaPiegatura(piegati: Set<string>, cambia: (id: string) => void
     },
   });
 }
+
+// ---------------------------------------------------------------- numeri della vista Struttura
+
+/**
+ * Numeri dei titoli (1. / 1.1) e dei paragrafi (§) come attributi data-num delle righe: il foglio
+ * li mostra nel margine solo con la vista Struttura accesa (è solo CSS, il testo non cambia).
+ * Si ricalcolano quando cambia la struttura (righe nuove, titoli, centri svuotati), non a ogni tasto.
+ */
+function numeri(doc: PMNode): DecorationSet {
+  const out: Decoration[] = [];
+  const contatori = [0, 0, 0, 0, 0, 0];
+  let s = 0;
+  doc.forEach((n, off) => {
+    if (n.type.name === 'titolo') {
+      const liv = Math.max(1, Math.min(6, n.attrs.livello as number));
+      contatori[liv - 1]++;
+      for (let k = liv; k < 6; k++) contatori[k] = 0;
+      const parti = contatori.slice(0, liv);
+      while (parti.length > 1 && parti[0] === 0) parti.shift();
+      out.push(Decoration.node(off, off + n.nodeSize, { 'data-num': parti.length === 1 ? `${parti[0]}.` : parti.join('.'), 'data-md': '#'.repeat(liv) }));
+    } else if (n.type.name === 'riga' && !n.attrs.vuoto) {
+      out.push(Decoration.node(off, off + n.nodeSize, { 'data-num': String(++s) }));
+    }
+  });
+  return DecorationSet.create(doc, out);
+}
+
+export const NumeriStruttura = Extension.create({
+  name: 'numeriStruttura',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('numeriStruttura'),
+        state: {
+          init: (_, s: EditorState) => numeri(s.doc),
+          apply: (tr, vecchio, _p, s) => {
+            if (!tr.docChanged) return vecchio;
+            const k = cambiati(tr.before, s.doc);
+            const uguale = (i: number) => {
+              const a = tr.before.child(i);
+              const b = s.doc.child(i);
+              return a.type === b.type && b.type.name === 'riga' && a.attrs.vuoto === b.attrs.vuoto;
+            };
+            if (!k || !k.every(uguale)) return numeri(s.doc);
+            // Battitura: i numeri restano. Se una riga è stata ridisegnata da capo (annulla, mappa)
+            // il suo segno si perde nello spostamento: allora si ricalcola tutto.
+            const set = vecchio.map(tr.mapping, s.doc);
+            const pos = posizioni(s.doc);
+            for (const i of k) if (!s.doc.child(i).attrs.vuoto && !set.find(pos[i], pos[i] + 1).some((d) => d.from === pos[i])) return numeri(s.doc);
+            return set;
+          },
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+// ---------------------------------------------------------------- riga dove si scrive
+
+/** Segna con la classe "qui" la riga (o il titolo) dove sta il cursore: serve alla concentrazione. */
+export const RigaAttuale = Extension.create({
+  name: 'rigaAttuale',
+  addProseMirrorPlugins() {
+    const calcola = (s: EditorState): { i: number; set: DecorationSet } => {
+      const $p = s.selection.$head;
+      if ($p.depth < 1) return { i: -1, set: DecorationSet.empty };
+      const i = $p.index(0);
+      const da = $p.before(1);
+      return { i, set: DecorationSet.create(s.doc, [Decoration.node(da, da + $p.node(1).nodeSize, { class: 'qui' })]) };
+    };
+    return [
+      new Plugin({
+        key: new PluginKey('rigaAttuale'),
+        state: {
+          init: (_, s: EditorState) => calcola(s),
+          apply: (tr, vecchio, _p, s) => {
+            if (!tr.docChanged && !tr.selectionSet) return vecchio;
+            const $p = s.selection.$head;
+            if (!tr.docChanged && $p.depth >= 1 && $p.index(0) === vecchio.i) return vecchio;
+            return calcola(s);
+          },
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state)?.set;
+          },
+        },
+      }),
+    ];
+  },
+});

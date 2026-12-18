@@ -13,6 +13,7 @@ import {
   type Titolo,
   type TipoBlocco,
   haAlternative,
+  livelloTitolo,
   nuovoId,
 } from '../modello';
 
@@ -39,6 +40,8 @@ export type Comando =
   | { nome: 'CambiaTipo'; elemento: Id; in: TipoBlocco | 'titolo'; testo: string }
   | { nome: 'Incolla'; riga: Id; prima: string; dopo: string; elementi: Elemento[] }
   | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string }
+  /** Sposta un titolo con tutto il suo capitolo prima di un altro titolo (null = in fondo). Solo dall'Indice. */
+  | { nome: 'SpostaCapitolo'; titolo: Id; prima: Id | null }
   | { nome: 'SostituisciDocumento'; documento: Documento };
 
 /**
@@ -446,6 +449,37 @@ export class Nucleo {
         return [{ ...senza, attesa: [...senza.attesa, pulito] }, undefined];
       }
 
+      case 'SpostaCapitolo': {
+        // Il capitolo: il titolo e tutto ciò che segue, fino al titolo successivo dello stesso
+        // livello o più alto. Si sposta in blocco, con le alternative: nessun testo cambia.
+        const i = indice(d, c.titolo);
+        const t = d.corpo[i];
+        if (t.tipo !== 'titolo') rifiuta('si spostano solo i capitoli, partendo dal loro titolo');
+        const fine = fineCapitolo(d.corpo, i);
+        let k = d.corpo.length;
+        if (c.prima !== null) {
+          k = indice(d, c.prima);
+          if (d.corpo[k].tipo !== 'titolo') rifiuta('un capitolo va prima di un altro titolo o in fondo');
+        }
+        if (k >= i && k <= fine) {
+          if (k === i || k === fine) return [d, undefined]; // già lì
+          rifiuta('un capitolo non può andare dentro sé stesso');
+        }
+        const blocco = d.corpo.slice(i, fine);
+        const resto = [...d.corpo.slice(0, i), ...d.corpo.slice(fine)];
+        const pos = k > i ? k - blocco.length : k;
+        // Gli a capo singoli (fine del file) non devono restare in mezzo al documento.
+        const stacca = (e: Elemento) => (e.spazioDopo !== undefined && !e.spazioDopo.includes('\n\n') ? ({ ...e, spazioDopo: undefined } as Elemento) : e);
+        const corpo = [...resto.slice(0, pos), ...blocco.slice(0, -1), stacca(blocco[blocco.length - 1]), ...resto.slice(pos)];
+        if (pos > 0) corpo[pos - 1] = stacca(corpo[pos - 1]);
+        if (i > 0 && i - 1 < resto.length && pos !== i) {
+          const prima = resto[i - 1];
+          const j = corpo.indexOf(prima);
+          if (j >= 0 && j < corpo.length - 1) corpo[j] = stacca(prima);
+        }
+        return [{ ...d, corpo }, undefined];
+      }
+
       case 'SpostaParagrafo': {
         const v = c.verso;
         // Lasciato dove già sta: nessun cambiamento.
@@ -497,6 +531,18 @@ function indice(d: Documento, id: Id): number {
   const i = d.corpo.findIndex((e) => e.id === id);
   if (i < 0) rifiuta('elemento non trovato');
   return i;
+}
+
+/** Dove finisce il capitolo che comincia con il titolo in posizione i (indice escluso). */
+export function fineCapitolo(corpo: readonly Elemento[], i: number): number {
+  const l = livelloTitolo(corpo[i] as Titolo);
+  let j = i + 1;
+  while (j < corpo.length) {
+    const e = corpo[j];
+    if (e.tipo === 'titolo' && livelloTitolo(e) <= l) break;
+    j++;
+  }
+  return j;
 }
 
 function riga(d: Documento, id: Id): [Riga, number] {

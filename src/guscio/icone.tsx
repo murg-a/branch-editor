@@ -51,3 +51,9 @@ export const IconaTutto = () => (
     <path d="M1 5V1h4M9 1h4v4M13 9v4H9M5 13H1V9" />
   </svg>
 );
+export const IconaIndice = () => (
+  <svg {...base}>
+    <rect x="1.5" y="2.5" width="13" height="11" />
+    <line x1="5.5" y1="2.5" x2="5.5" y2="13.5" />
+  </svg>
+);

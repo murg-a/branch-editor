@@ -4,7 +4,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, ZOOM_FOGLIO_MAX, ZOOM_FOGLIO_MIN, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
-import { IconaAttesa, IconaColonna, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
+import { IconaAttesa, IconaColonna, IconaIndice, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
 import { ZOOM, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import type { TipoConteggio } from './preferenze';
 import { usaFuori } from './usaFuori';
@@ -29,6 +29,14 @@ interface Props {
   cambiaAspetto: (a: Partial<Aspetto>) => void;
   mappa: StatoMappa;
   cambiaMappa: (s: Partial<StatoMappa>) => void;
+  /** Pannello Indice aperto. */
+  indice: boolean;
+  cambiaIndice: () => void;
+  /** Vista Struttura del Testo e monospazio. */
+  struttura: boolean;
+  cambiaStruttura: () => void;
+  mono: boolean;
+  cambiaMono: () => void;
 }
 
 export function Barra(p: Props) {
@@ -43,6 +51,10 @@ export function Barra(p: Props) {
   return (
     <footer className="barra">
       <div className="barra-sinistra">
+        <button className="pulsante consiglio" data-consiglio="Indice · Ctrl+\" aria-label="Indice" aria-pressed={p.indice} onClick={p.cambiaIndice}>
+          <IconaIndice />
+        </button>
+        <span className="divisore stretto" aria-hidden="true" />
         <nav aria-label="Viste" className="viste">
           <button className="pulsante consiglio" data-consiglio="Testo · Ctrl+1" aria-pressed={p.vista === 'testo'} onClick={() => p.cambiaVista('testo')}>
             <IconaTesto />
@@ -81,8 +93,12 @@ export function Barra(p: Props) {
       )}
 
       <div className="barra-destra ancora-menu" ref={refAspetto}>
-        {p.vista === 'mappa' && (
-          <button className="pulsante consiglio paragrafo-segno" data-consiglio="Numeri dei paragrafi (§)" aria-label="Numeri dei paragrafi" aria-pressed={p.mappa.struttura} onClick={() => p.cambiaMappa({ struttura: !p.mappa.struttura })}>
+        {p.vista === 'mappa' ? (
+          <button className="pulsante consiglio paragrafo-segno" data-consiglio="Numeri dei paragrafi (§) · Ctrl+Alt+S" aria-label="Numeri dei paragrafi" aria-pressed={p.mappa.struttura} onClick={() => p.cambiaMappa({ struttura: !p.mappa.struttura })}>
+            §
+          </button>
+        ) : (
+          <button className="pulsante consiglio paragrafo-segno" data-consiglio="Struttura: numeri § e segni del markdown · Ctrl+Alt+S" aria-label="Vista Struttura" aria-pressed={p.struttura} onClick={p.cambiaStruttura}>
             §
           </button>
         )}
@@ -97,7 +113,7 @@ export function Barra(p: Props) {
             </button>
           </>
         )}
-        {aperto === 'aspetto' && <FinestraAspetto aspetto={p.aspetto} cambia={p.cambiaAspetto} />}
+        {aperto === 'aspetto' && <FinestraAspetto aspetto={p.aspetto} cambia={p.cambiaAspetto} mono={p.mono} cambiaMono={p.cambiaMono} />}
       </div>
     </footer>
   );
@@ -142,7 +158,7 @@ function StrumentiMappa({ m, cambia }: { m: StatoMappa; cambia: (s: Partial<Stat
   );
 }
 
-function FinestraAspetto({ aspetto: a, cambia }: { aspetto: Aspetto; cambia: (a: Partial<Aspetto>) => void }) {
+function FinestraAspetto({ aspetto: a, cambia, mono, cambiaMono }: { aspetto: Aspetto; cambia: (a: Partial<Aspetto>) => void; mono: boolean; cambiaMono: () => void }) {
   const interlinee: [Interlinea, string, string][] = [
     ['compatta', 'Interlinea compatta', 'M1 2h14M1 5.5h14M1 9h14M1 12.5h9'],
     ['normale', 'Interlinea normale', 'M1 1.5h14M1 6.5h14M1 11.5h14'],
@@ -204,6 +220,12 @@ function FinestraAspetto({ aspetto: a, cambia }: { aspetto: Aspetto; cambia: (a:
               </button>
             ))}
           </div>
+        </div>
+        <div className="riga-scelta">
+          <span id="etichetta-mono">Monospazio in Struttura §</span>
+          <button className="interruttore" role="switch" aria-checked={mono} aria-labelledby="etichetta-mono" onClick={cambiaMono}>
+            <span className="manopola" />
+          </button>
         </div>
       </section>
       <section>
