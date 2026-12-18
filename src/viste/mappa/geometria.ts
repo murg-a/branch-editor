@@ -20,6 +20,9 @@ export const GEOMETRIA: Record<Zoom, Geometria> = {
   25: { bm: 18, bw: 44, bh: 10, Tw: 150, gl: 40, gr: 40, gb: 8, m: 20, gap: 7, hh: 26, segnoY: 0, segnoFs: 11, secY: 0, bpad: '0', tpad: '0', tfs: 12, vuotoH: 10, parole: 0, hfs: 10.5, raggio: 3 },
 };
 
+/** Percentuale mostrata nella barra: il livello più grande (testo intero) è il 100%. */
+export const etichettaZoom = (z: Zoom) => Math.round(z * 0.8);
+
 /** Di quanto si sposta la mappa con ◂ ▸: una scheda di ramo. */
 export const passoLaterale = (z: Zoom) => GEOMETRIA[z].bw + GEOMETRIA[z].gb;
 
@@ -36,4 +39,4 @@ export interface StatoMappa {
   struttura: boolean;
 }
 
-export const STATO_MAPPA_INIZIALE: StatoMappa = { zoom: 100, panX: 0, attesa: true, struttura: true };
+export const STATO_MAPPA_INIZIALE: StatoMappa = { zoom: 125, panX: 0, attesa: true, struttura: true };

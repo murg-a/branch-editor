@@ -155,7 +155,7 @@ await page.keyboard.press('Control+z');
 rp7 = await riga('p7');
 verifica('↶ nella mappa annulla gli spostamenti', !rp7.dx.includes(idSemplice));
 await page.click('button[aria-label="Riduci"]');
-verifica('lo zoom cambia livello (75%)', (await page.textContent('.valore-zoom')).includes('75'));
+verifica('lo zoom parte dal 100% e cambia livello (80%)', (await page.textContent('.valore-zoom')).includes('80'));
 await page.click('button[aria-label="Ingrandisci"]');
 await page.click('nav.viste button:nth-child(1)');
 await page.waitForSelector('.editor-branch');
