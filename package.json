@@ -11,7 +11,8 @@
     "confini": "node scripts/controlla-confini.mjs",
     "prova:editor": "node scripts/prova-editor.mjs",
     "prova:salvataggio": "node scripts/prova-salvataggio.mjs",
-    "prova:velocita": "node scripts/misura-prestazioni.mjs"
+    "prova:velocita": "node scripts/misura-prestazioni.mjs",
+    "prova:indice": "node scripts/prova-indice.mjs"
   },
   "dependencies": {
     "@fontsource/eb-garamond": "^5.3.1",

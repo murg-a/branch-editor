@@ -183,3 +183,39 @@
   .riga.con-anteprima .corpo-riga, .riga.con-anteprima:has(.anteprima.sx:not([hidden])) .corpo-riga { grid-column: 1; grid-row: 1; }
   .riga.con-anteprima .anteprima.dx, .riga.con-anteprima .anteprima.sx { grid-column: 1; grid-row: 2; }
 }
+
+/* ---- Vista Struttura (§ nella barra): numeri nel margine, segni del markdown visibili ----
+   Numeri a sinistra della bandierina, in Martian Mono; il testo non cambia. */
+.editor-branch > [data-id] { scroll-margin-top: 24px; }
+.struttura .editor-branch > .riga[data-num]::before,
+.struttura .editor-branch > .titolo[data-num]::after {
+  position: absolute; left: -76px; width: 40px; text-align: right; user-select: none; pointer-events: none;
+  font: 400 10px/1 var(--carattere-mono); color: var(--tenue); font-variant-numeric: tabular-nums; font-style: normal; letter-spacing: 0;
+}
+.struttura .editor-branch > .riga[data-num]::before { content: '§' attr(data-num); top: calc((var(--interlinea) * 1em - 10px) / 2); }
+.struttura .editor-branch > .titolo[data-num]::after { content: attr(data-num); top: 50%; transform: translateY(-50%); color: var(--inchiostro); font-weight: 600; }
+.struttura .editor-branch > .titolo[data-md]::before { content: attr(data-md) '\00a0'; color: var(--tenue); font-weight: 400; font-style: normal; }
+.struttura .editor-branch strong::before, .struttura .editor-branch strong::after { content: '**'; }
+.struttura .editor-branch em::before, .struttura .editor-branch em::after { content: '*'; }
+.struttura .editor-branch s::before, .struttura .editor-branch s::after { content: '~~'; }
+.struttura .editor-branch code::before, .struttura .editor-branch code::after { content: '`'; }
+.struttura .editor-branch .collegamento::before { content: '['; }
+.struttura .editor-branch .collegamento::after { content: '](' attr(data-href) ')'; word-break: break-all; }
+.struttura .editor-branch :is(strong, em, s, code, .collegamento)::before,
+.struttura .editor-branch :is(strong, em, s, code, .collegamento)::after {
+  color: var(--tenue); font-weight: 400; font-style: normal; text-decoration: none; display: inline-block; user-select: none;
+}
+/* Monospazio facoltativo (Aa › Testo): tutto il foglio in Martian Mono, un po' più piccolo. */
+.struttura.mono .editor-branch, .struttura.mono .editor-branch .titolo { font-family: var(--carattere-mono); }
+.struttura.mono .foglio { font-size: calc(var(--testo) * .78); }
+@media (max-width: 700px) {
+  .struttura .editor-branch > .riga[data-num]::before, .struttura .editor-branch > .titolo[data-num]::after { display: none; }
+}
+
+/* ---- Concentrazione: si vede solo il paragrafo dove scrivi ---- */
+.concentrazione .editor-branch > :not(.qui) { opacity: .28; transition: opacity .25s; }
+.concentrazione .editor-branch > .qui { opacity: 1; transition: opacity .25s; }
+.concentrazione .riga .azioni-riga { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .concentrazione .editor-branch > * { transition: none !important; }
+}

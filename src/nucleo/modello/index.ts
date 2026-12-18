@@ -117,6 +117,13 @@ export function trovaElemento(d: Documento, id: Id): { el: Elemento; indice: num
   return i < 0 ? null : { el: d.corpo[i], indice: i };
 }
 
+/** Livello di un titolo (1 = "#"): conta solo i segni iniziali, non legge il resto. */
+export function livelloTitolo(t: Titolo): number {
+  const m = t.testo.match(/^(#{1,6})/);
+  if (m) return m[1].length;
+  return t.testo.trim().endsWith('=') ? 1 : 2;
+}
+
 /** Conteggio parole del solo tronco (centri e titoli). */
 export function contaParoleTronco(d: Documento): number {
   let n = 0;

@@ -6,7 +6,7 @@
 //   ridisegna solo le righe cambiate.
 // La vista non tiene una sua copia del documento né un suo annulla.
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import { Editor, Extension } from '@tiptap/core';
 import Text from '@tiptap/extension-text';
 import Bold from '@tiptap/extension-bold';
@@ -20,7 +20,7 @@ import type { Elemento, Id, Riga } from '../../nucleo/modello';
 import { convertiBlocco, leggiBlocco, leggiMarkdown, scriviBlocco, type Destinazione, type Forma } from '../../motori/traduttore-md';
 import { Collegamento, DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
-import { PIEGA, SegniBlocchi, creaPiegatura } from './decorazioni';
+import { NumeriStruttura, PIEGA, RigaAttuale, SegniBlocchi, creaPiegatura } from './decorazioni';
 import { BarraFormato, MenuContestuale } from './barra-formato';
 import './testo.css';
 
@@ -37,33 +37,59 @@ const Barrato = Strike.extend({
 /** Inizio di riga che, seguito da uno spazio, cambia il tipo del paragrafo (come nel markdown). */
 const SCORCIATOIE_BLOCCO: Record<string, Destinazione> = { '```': 'codice', '-': 'elenco', '*': 'elenco', '+': 'elenco', '1.': 'elenco-numerato', '1)': 'elenco-numerato', '>': 'citazione', '#': 1, '##': 2, '###': 3 };
 
+/** Le azioni sul punto dove si scrive che si possono chiedere da fuori (elenco dei comandi, Ctrl+K). */
+export type AzioneTesto =
+  | 'grassetto' | 'corsivo' | 'barrato' | 'codice-in-linea' | 'link'
+  | 'paragrafo' | 'titolo-1' | 'titolo-2' | 'titolo-3' | 'elenco' | 'elenco-numerato' | 'citazione' | 'codice'
+  | 'alternativa' | 'guarda-sinistra' | 'guarda-destra' | 'manda-sinistra' | 'manda-destra'
+  | 'annulla' | 'ripeti' | 'chiudi-sezioni' | 'apri-sezioni';
+
+/** Ciò che il guscio può chiedere alla vista Testo. */
+export interface ManigliaTesto {
+  /** Porta il cursore all'inizio di un titolo o di una riga, aprendo le sezioni che lo nascondono. */
+  vai(id: Id): void;
+  /** Le sezioni chiuse sono cambiate da fuori (dall'Indice): ridisegna. */
+  ridisegnaPieghe(): void;
+  azione(a: AzioneTesto): void;
+}
+
 export interface PropsVistaTesto {
   nucleo: Nucleo;
   avvisa: (messaggio: string) => void;
   misura?: (ms: number) => void;
+  /** Titoli chiusi: stato della vista, condiviso con l'Indice. */
+  piegati: Set<Id>;
+  /** Avvisa che i titoli chiusi sono cambiati da qui. */
+  pieghe?: () => void;
+  /** Il titolo del capitolo dove sta il cursore (null = prima di ogni titolo). */
+  titoloQui?: (id: Id | null) => void;
+  maniglia?: MutableRefObject<ManigliaTesto | null>;
 }
 
-export function VistaTesto({ nucleo, avvisa, misura }: PropsVistaTesto) {
+export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia }: PropsVistaTesto) {
   const ref = useRef<HTMLDivElement>(null);
-  const cb = useRef({ avvisa, misura });
-  cb.current = { avvisa, misura };
+  const cb = useRef({ avvisa, misura, pieghe, titoloQui });
+  cb.current = { avvisa, misura, pieghe, titoloQui };
   useEffect(() => {
-    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms));
+    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id));
     (window as any).__branchEditor = c.editor;
-    return () => c.distruggi();
-  }, [nucleo]);
+    if (maniglia) maniglia.current = c;
+    return () => {
+      if (maniglia?.current === c) maniglia.current = null;
+      c.distruggi();
+    };
+  }, [nucleo, piegati]);
   return <div className="foglio" ref={ref} />;
 }
 
-class ControlloreTesto {
+class ControlloreTesto implements ManigliaTesto {
   editor: Editor;
   /** Anteprima affiancata: stato della vista, non del documento (non si salva, non si annulla). */
   private anteprime = new Map<Id, Lato>();
   private smetti: () => void;
   private inizioBattuta = 0;
-  /** Titoli chiusi (stato della vista). */
-  private piegati = new Set<Id>();
   private barra: BarraFormato;
+  private ultimoTitolo: Id | null | undefined = undefined;
   private menu: MenuContestuale;
 
   constructor(
@@ -71,6 +97,10 @@ class ControlloreTesto {
     private nucleo: Nucleo,
     private avvisa: (m: string) => void,
     private misura: (ms: number) => void,
+    /** Titoli chiusi (stato della vista, condiviso con l'Indice). */
+    private piegati: Set<Id>,
+    private pieghe: () => void,
+    private titoloQui: (id: Id | null) => void,
   ) {
     const azioni: AzioniRiga = {
       freccia: (riga, lato) => this.freccia(riga, lato),
@@ -154,6 +184,8 @@ class ControlloreTesto {
         creaRiga(azioni),
         SoloComandi,
         SegniBlocchi,
+        NumeriStruttura,
+        RigaAttuale,
         creaPiegatura(this.piegati, (id) => this.piega(id)),
         tasti,
       ],
@@ -217,6 +249,8 @@ class ControlloreTesto {
       this.daEditorANucleo(transaction.before, transaction.doc);
     });
     this.smetti = this.nucleo.ascolta((a) => this.daNucleoAEditor(a));
+    this.editor.on('selectionUpdate', () => this.segnalaTitolo());
+    this.editor.on('transaction', ({ transaction }) => transaction.docChanged && this.segnalaTitolo());
     // Si può scrivere subito, senza cliccare: cursore all'inizio del documento.
     requestAnimationFrame(() => this.editor.isDestroyed || this.editor.commands.focus('start', { scrollIntoView: false }));
   }
@@ -233,7 +267,132 @@ class ControlloreTesto {
   private piega(id: Id) {
     if (this.piegati.has(id)) this.piegati.delete(id);
     else this.piegati.add(id);
+    this.ridisegnaPieghe();
+    this.pieghe();
+  }
+
+  ridisegnaPieghe() {
+    if (this.editor.isDestroyed) return;
     this.editor.view.dispatch(this.editor.state.tr.setMeta(PIEGA, true).setMeta(DA_NUCLEO, true));
+  }
+
+  /** Dice al guscio in quale capitolo sta il cursore (per l'Indice), solo quando cambia. */
+  private segnalaTitolo() {
+    const $p = this.editor.state.selection.$head;
+    if ($p.depth < 1) return;
+    const doc = this.editor.state.doc;
+    let id: Id | null = null;
+    for (let i = $p.index(0); i >= 0; i--) {
+      const n = doc.child(i);
+      if (n.type.name === 'titolo') {
+        id = n.attrs.id;
+        break;
+      }
+    }
+    if (id === this.ultimoTitolo) return;
+    this.ultimoTitolo = id;
+    this.titoloQui(id);
+  }
+
+  // ---------------------------------------------------------------- da fuori (Indice, Ctrl+K)
+
+  vai(id: Id) {
+    if (this.editor.isDestroyed) return;
+    // Le sezioni chiuse che nascondono il punto si aprono.
+    const corpo = this.nucleo.leggi().corpo;
+    const k = corpo.findIndex((e) => e.id === id);
+    if (k < 0) return;
+    let aperte = false;
+    let livello = corpo[k].tipo === 'titolo' ? livelloDi(corpo[k]) : 99;
+    for (let i = k - 1; i >= 0 && livello > 1; i--) {
+      const e = corpo[i];
+      if (e.tipo !== 'titolo') continue;
+      const l = livelloDi(e);
+      if (l < livello) {
+        if (this.piegati.delete(e.id)) aperte = true;
+        livello = l;
+      }
+    }
+    if (aperte) {
+      this.ridisegnaPieghe();
+      this.pieghe();
+    }
+    const doc = this.editor.state.doc;
+    doc.forEach((n, off) => {
+      if (n.attrs.id !== id) return;
+      this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(doc, off + 1)).setMeta(DA_NUCLEO, true));
+    });
+    this.editor.view.focus();
+    const el = this.editor.view.dom.querySelector(`:scope > [data-id="${id}"]`) as HTMLElement | null;
+    el?.scrollIntoView({ block: 'start' });
+  }
+
+  azione(a: AzioneTesto) {
+    if (this.editor.isDestroyed) return;
+    const c = () => this.editor.chain().focus();
+    switch (a) {
+      case 'grassetto': return void c().toggleBold().run();
+      case 'corsivo': return void c().toggleItalic().run();
+      case 'barrato': return void c().toggleStrike().run();
+      case 'codice-in-linea': return void c().toggleCode().run();
+      case 'link': return this.barra.apriLink();
+      case 'paragrafo': return void this.cambiaTipoQui('testo');
+      case 'titolo-1': return void this.cambiaTipoQui(1);
+      case 'titolo-2': return void this.cambiaTipoQui(2);
+      case 'titolo-3': return void this.cambiaTipoQui(3);
+      case 'elenco': return void this.cambiaTipoQui('elenco');
+      case 'elenco-numerato': return void this.cambiaTipoQui('elenco-numerato');
+      case 'citazione': return void this.cambiaTipoQui('citazione');
+      case 'codice': return void this.cambiaTipoQui('codice');
+      case 'alternativa': {
+        const r = this.rigaCorrente();
+        if (r?.node.type.name !== 'riga') return this.avvisa('metti il cursore in un paragrafo (i titoli non hanno alternative)');
+        const riga = r.node.attrs.id;
+        if (this.esegui({ nome: 'AggiungiAlternativa', riga, lato: 'destra' }, 'testo-margine')) {
+          this.anteprime.set(riga, 'destra');
+          this.aggiornaAttributi(new Set([riga]));
+          requestAnimationFrame(() => (this.editor.view.dom.querySelector(`.riga[data-id="${riga}"] .anteprima:not([hidden]) textarea`) as HTMLTextAreaElement | null)?.focus());
+        }
+        return;
+      }
+      case 'guarda-sinistra': return void (this.editor.commands.focus(), this.frecciaQui('sinistra'));
+      case 'guarda-destra': return void (this.editor.commands.focus(), this.frecciaQui('destra'));
+      case 'manda-sinistra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('sinistra'));
+      case 'manda-destra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('destra'));
+      case 'annulla': return void (this.editor.commands.focus(), this.nucleo.annulla('testo-annulla'));
+      case 'ripeti': return void (this.editor.commands.focus(), this.nucleo.ripeti('testo-annulla'));
+      case 'chiudi-sezioni':
+      case 'apri-sezioni': {
+        if (a === 'apri-sezioni') this.piegati.clear();
+        else for (const e of this.nucleo.leggi().corpo) if (e.tipo === 'titolo') this.piegati.add(e.id);
+        // Il cursore non resta dentro una sezione chiusa: va sul suo titolo.
+        this.ridisegnaPieghe();
+        this.pieghe();
+        if (a === 'chiudi-sezioni' && this.ultimoTitolo) this.vaiSenzaAprire(this.ultimoTitolo);
+        else this.editor.commands.focus();
+        return;
+      }
+    }
+  }
+
+  private vaiSenzaAprire(id: Id) {
+    const doc = this.editor.state.doc;
+    let primo: Id | null = null;
+    // Il titolo più alto che contiene il punto (gli altri sono nascosti).
+    const corpo = this.nucleo.leggi().corpo;
+    const k = corpo.findIndex((e) => e.id === id);
+    let liv = 99;
+    for (let i = k; i >= 0; i--) {
+      const e = corpo[i];
+      if (e.tipo === 'titolo' && livelloDi(e) < liv) {
+        liv = livelloDi(e);
+        primo = e.id;
+      }
+    }
+    doc.forEach((n, off) => {
+      if (n.attrs.id === primo) this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(doc, off + 1)).scrollIntoView().setMeta(DA_NUCLEO, true));
+    });
+    this.editor.view.focus();
   }
 
   // ---------------------------------------------------------------- editor → nucleo
@@ -819,6 +978,10 @@ function primaDifferenza(a: string, b: string): number {
   while (i < a.length && i < b.length && a[i] === b[i]) i++;
   // Se il testo nuovo è più lungo, metti il cursore alla fine del pezzo tornato.
   return b.length > a.length ? i + (b.length - a.length) : i;
+}
+
+function livelloDi(e: Elemento): number {
+  return e.tipo === 'titolo' ? leggiTitolo(e.testo).livello : 99;
 }
 
 export function leggiTitolo(md: string): { livello: number; testo: string } {

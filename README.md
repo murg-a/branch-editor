@@ -10,8 +10,8 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | 1. Veste grafica e guscio | Caratteri (EB Garamond, Schibsted Grotesk, Martian Mono), tre temi, foglio, testata con menu del documento, barra in basso, Conteggi, Aa Aspetto | fatto |
 | 2. Vista Mappa (anticipata) | Tronco sulla fascia del foglio, rami in fila con ‹ › d'accento, zoom 20–120% (100% = testo intero), editor a comparsa, trascinamento, colonna In attesa | fatto |
 | 3. Scrittura completa | Barra di formattazione sulla selezione (grassetto, corsivo, barrato, codice, link), titoli, elenchi e citazioni senza segni, markdown digitato, incolla più paragrafi, titoli richiudibili, + fuori dal foglio, ◇ trasformabile, zoom del foglio | fatto |
-| 4. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | da fare |
-| 5. Indice e comandi | Pannello Indice, Struttura §, concentrazione, Ctrl+K | da fare |
+| 4. File e sicurezza | Salvataggio automatico, copia nel browser, recenti, avviso alla chiusura | fatto |
+| 5. Indice e comandi | Pannello Indice (vai, richiudi, trascina un capitolo intero), Struttura § (numeri e segni del markdown), concentrazione, elenco dei comandi Ctrl+K | fatto |
 
 ## Fase 0 (prova tecnica, conclusa)
 
@@ -32,14 +32,15 @@ Una cartella per modulo, con i nomi della specifica. Ogni modulo usa solo gli st
 ```
 src/
   nucleo/modello        documento = pila di titoli e righe; riga = sinistra[] + centro + destra[]
-  nucleo/comandi        i comandi (per ora 16 dei 37) + annulla/ripeti illimitato
-  nucleo/calcoli        conteggi del solo tronco, titolo del documento
+  nucleo/comandi        i comandi (per ora 21, con SpostaCapitolo) + annulla/ripeti illimitato
+  nucleo/calcoli        conteggi del solo tronco, titolo del documento, numeri §, indice
   motori/traduttore-md  .md → documento → .md, con le riparazioni
   motori/temi           colori dei tre temi, caratteri, misure svizzere
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
-  guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa
+  viste/indice          pannello Indice: vai, richiudi, sposta capitoli interi
+  guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa, Ctrl+K, concentrazione
 test/
   esempi/  rotti/       i 20 file .md di prova
 scripts/                prove automatiche in Chromium e controllo dei confini
@@ -58,5 +59,10 @@ Chrome ed Edge; dove manca, "Salva" scarica una copia. Le prove automatiche apro
 - ⌫ a inizio riga: unisce alla riga sopra (bloccato se la riga ha alternative).
 - Alt+← / Alt+→: come i bottoni ‹ › (1ª volta anteprima, 2ª volta al centro).
 - Alt+Maiusc+← / →: manda il centro di lato.
+- Ctrl+K: elenco di tutti i comandi, da cercare scrivendo (anche i capitoli, per andarci).
+- Ctrl+\\: pannello Indice. Sull'Indice: trascina un titolo per spostare il capitolo intero,
+  oppure Alt+↑ / Alt+↓; ← → richiudono e riaprono.
+- Ctrl+Alt+S: vista Struttura (numeri § e 1.1, segni del markdown visibili; monospazio in Aa).
+- Ctrl+Maiusc+F: concentrazione (resta solo il paragrafo dove scrivi); Esc per uscire.
 - Ctrl+Z / Ctrl+Maiusc+Z: annulla / ripeti (dal nucleo, valgono anche per la mappa).
 - Ctrl+S salva, Ctrl+Maiusc+S salva con nome, Ctrl+O apre. Ctrl+1 Testo, Ctrl+2 Mappa.
