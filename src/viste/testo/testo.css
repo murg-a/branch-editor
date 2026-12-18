@@ -82,3 +82,14 @@
 @media (max-width: 1240px) {
   .riga .anteprima { position: static; width: auto; margin-top: 8px; }
 }
+
+/* Telefono: il foglio occupa lo schermo, margini stretti; ‹ 2/3 › va sotto il paragrafo. */
+@media (max-width: 700px) {
+  .foglio { width: 100%; border-left: 0; border-right: 0; padding: 24px 24px 120px 32px; }
+  .riga .bandierina { left: -20px; }
+  .riga .margine { position: static; justify-content: flex-end; margin-top: 2px; }
+  .riga:not(.con-alternative) .margine { display: none; }
+  .riga:not(.con-alternative):focus-within .margine { display: flex; }
+  .riga .margine .piu { opacity: 1; }
+  .menu-alternative { left: auto; right: 0; width: min(320px, 85vw); }
+}

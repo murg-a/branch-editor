@@ -95,3 +95,10 @@
 .pulsante.bordato { border: 1px solid var(--filetto); height: 28px; padding: 0 10px; color: var(--inchiostro); }
 .nota-attesa { margin: 0; border-top: 1px solid var(--filetto); padding-top: 12px; }
 .piede-comparsa { margin: 0; }
+
+/* Telefono: In attesa si apre sopra la mappa; niente frase d'aiuto. */
+@media (max-width: 640px) {
+  .colonna-attesa { position: absolute; right: 0; top: 0; bottom: 0; width: min(280px, 85%); z-index: 15; box-shadow: 0 0 28px rgba(0, 0, 0, .14); }
+  .aiuto-mappa { display: none; }
+  .comparsa { top: 16px; }
+}

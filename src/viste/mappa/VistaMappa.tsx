@@ -101,6 +101,11 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
     return nucleo.ascolta(() => setDoc(nucleo.leggi()));
   }, [nucleo]);
 
+  // Su un telefono la colonna In attesa parte chiusa (coprirebbe la mappa).
+  useEffect(() => {
+    if (window.innerWidth < 640 && stato.attesa) cambia({ attesa: false });
+  }, []); // solo all'apertura della mappa
+
   useEffect(() => {
     const el = area.current;
     if (!el) return;
@@ -119,8 +124,14 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
   );
 
   const z = stato.zoom;
-  const G = GEOMETRIA[z];
-  const TL = G.m + G.bw + G.gl + stato.panX;
+  // Schermo stretto (telefono): il tronco parte da sinistra e si restringe per entrare; i rami
+  // di sinistra si raggiungono scorrendo di lato.
+  const stretto = larghezza < 640;
+  const G = useMemo(() => {
+    const g = GEOMETRIA[z];
+    return stretto ? { ...g, Tw: Math.max(120, Math.min(g.Tw, larghezza - 2 * g.bm - 2 * g.m)) } : g;
+  }, [z, stretto, larghezza]);
+  const TL = (stretto ? G.m + G.bm : G.m + G.bw + G.gl) + stato.panX;
   const numeri = useMemo(() => numera(doc.corpo), [doc.corpo]);
 
   // Quanto si può scorrere di lato: fin dove arrivano i rami.
@@ -133,12 +144,12 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
   const limitaPan = useCallback(
     (p: number) => {
       const passo = passoLaterale(z);
-      const max = Math.max(0, (limiti.sx - 1) * passo);
+      const max = Math.max(0, (limiti.sx - (stretto ? 0 : 1)) * passo + (stretto ? G.gl - G.bm : 0));
       const visibiliDx = Math.max(0, larghezza - (TL - stato.panX + G.Tw + G.gr));
       const min = -Math.max(0, limiti.dx * passo - visibiliDx);
       return Math.round(Math.max(min, Math.min(max, p)));
     },
-    [z, limiti, larghezza, TL, stato.panX, G],
+    [z, limiti, larghezza, TL, stato.panX, G, stretto],
   );
 
   // I pulsanti ◂ ▸ della barra non sanno dove finiscono i rami: qui si riporta dentro i limiti.
