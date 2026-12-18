@@ -60,12 +60,20 @@
 .menu-alternative .al-centro .numero { color: var(--accento); }
 .menu-alternative .estratto { font-family: var(--carattere-corpo); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 
-/* L'anteprima affiancata: fuori dal foglio, sul lato dell'alternativa. */
-.riga .anteprima { position: absolute; top: 0; width: 190px; border-top: 1px solid var(--accento); padding-top: 8px; }
-.riga .anteprima.dx { left: calc(100% + var(--margine-foglio) + 28px); }
-.riga .anteprima.sx { right: calc(100% + var(--margine-foglio) + 28px); }
+/* Confronto: con un'alternativa aperta la riga si divide in due colonne uguali dentro il foglio,
+   tronco e alternativa con lo stesso carattere. L'alternativa sta dal lato della sua freccia. */
+.riga.con-anteprima { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 32px; align-items: start; }
+.riga.con-anteprima .corpo-riga { grid-row: 1; grid-column: 1; }
+.riga.con-anteprima .anteprima.dx { grid-row: 1; grid-column: 2; }
+.riga.con-anteprima .anteprima.sx { grid-row: 1; grid-column: 1; }
+.riga.con-anteprima:has(.anteprima.sx:not([hidden])) .corpo-riga { grid-column: 2; }
 .riga .anteprima[hidden] { display: none; }
-.intestazione-anteprima { margin-bottom: 4px; font-family: var(--carattere-ui); }
+.riga.con-anteprima .corpo-riga, .riga .anteprima { border-top: 1px solid var(--filetto); padding-top: 8px; }
+.riga .anteprima { border-top-color: var(--accento); }
+.riga.con-anteprima .corpo-riga::before, .intestazione-anteprima {
+  display: block; margin-bottom: 4px; font: 600 11px/16px var(--carattere-ui); letter-spacing: .1em; text-transform: uppercase;
+}
+.riga.con-anteprima .corpo-riga::before { content: 'Al centro'; color: var(--tenue); }
 .intestazione-anteprima .etichetta { color: var(--accento); white-space: nowrap; }
 .piede-anteprima { display: flex; gap: 4px; margin: 8px 0 0 -6px; font-family: var(--carattere-ui); }
 .piede-anteprima button { height: 24px; padding: 0 6px; border-radius: 4px; font-size: 12px; color: var(--tenue); }
@@ -73,15 +81,9 @@
 .piede-anteprima .al-centro { color: var(--accento); font-weight: 600; }
 .anteprima textarea {
   display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; overflow: hidden; padding: 0;
-  font: 14px/1.5 var(--carattere-corpo); color: var(--tenue);
+  font: inherit; color: var(--inchiostro);
 }
-.anteprima textarea:focus { color: var(--inchiostro); }
-.anteprima textarea.grezzo { font: 11px/1.6 var(--carattere-mono); white-space: pre; overflow-x: auto; }
-
-/* Finestra stretta: l'anteprima non entra di lato e va sotto il paragrafo. */
-@media (max-width: 1240px) {
-  .riga .anteprima { position: static; width: auto; margin-top: 8px; }
-}
+.anteprima textarea.grezzo { font: .72em/1.75 var(--carattere-mono); white-space: pre; overflow-x: auto; }
 
 /* Telefono: il foglio occupa lo schermo, margini stretti; ‹ 2/3 › va sotto il paragrafo. */
 @media (max-width: 700px) {
@@ -92,4 +94,8 @@
   .riga:not(.con-alternative):focus-within .margine { display: flex; }
   .riga .margine .piu { opacity: 1; }
   .menu-alternative { left: auto; right: 0; width: min(320px, 85vw); }
+  /* Sul telefono il confronto va in colonna: prima il centro, sotto l'alternativa. */
+  .riga.con-anteprima { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
+  .riga.con-anteprima .corpo-riga, .riga.con-anteprima:has(.anteprima.sx:not([hidden])) .corpo-riga { grid-column: 1; grid-row: 1; }
+  .riga.con-anteprima .anteprima.dx, .riga.con-anteprima .anteprima.sx { grid-column: 1; grid-row: 2; }
 }
