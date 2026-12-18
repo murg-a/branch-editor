@@ -16,7 +16,7 @@
 .editor-branch h3.titolo { font-size: 1.05em; line-height: 1.35; font-style: italic; font-weight: 500; }
 .editor-branch > .titolo:first-child { margin-top: 0; }
 .editor-branch strong { font-weight: 600; }
-.editor-branch code { font-family: var(--carattere-mono); font-size: .72em; background: color-mix(in srgb, var(--tenue) 12%, transparent); padding: 1px 4px; border-radius: 2px; }
+.editor-branch code { font-family: var(--carattere-mono); font-size: var(--mono-em); background: color-mix(in srgb, var(--tenue) 12%, transparent); padding: 1px 4px; border-radius: 2px; }
 .md { color: var(--tenue); }
 .editor-branch s { text-decoration-thickness: 1px; }
 .editor-branch .collegamento { color: inherit; text-decoration: underline; text-decoration-color: var(--accento); text-decoration-thickness: 1px; text-underline-offset: .18em; cursor: text; }
@@ -31,7 +31,7 @@
 .riga.grezzo[data-tipo='codice'] .centro,
 .riga.grezzo[data-tipo='html'] .centro,
 .riga.grezzo[data-tipo='altro'] .centro {
-  font-family: var(--carattere-mono); font-size: .72em; line-height: 1.75; white-space: pre; overflow-x: auto;
+  font-family: var(--carattere-mono); font-size: var(--mono-em); line-height: 1.75; white-space: pre; overflow-x: auto;
   padding: 8px 0; border-top: 1px solid var(--filetto); border-bottom: 1px solid var(--filetto);
 }
 .riga.grezzo[data-tipo='citazione'] .centro { padding-left: 1.2em; border-left: 1px solid var(--filetto); }
@@ -160,7 +160,7 @@
   display: block; width: 100%; border: 0; background: transparent; resize: none; outline: none; overflow: hidden; padding: 0;
   font: inherit; color: var(--inchiostro);
 }
-.anteprima textarea.grezzo { font: .72em/1.75 var(--carattere-mono); white-space: pre; overflow-x: auto; }
+.anteprima textarea.grezzo { font: var(--mono-em)/1.75 var(--carattere-mono); white-space: pre; overflow-x: auto; }
 
 /* Finestra stretta: fuori dal foglio non c'è posto, il + torna nel margine accanto a ‹ ›. */
 @media (max-width: 900px) {
