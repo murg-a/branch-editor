@@ -43,37 +43,53 @@ function segniCodice(n: PMNode, off: number, out: Decoration[]) {
 
 function segniElenchi(doc: PMNode): Decoration[] {
   const out: Decoration[] = [];
-  doc.forEach((n, off) => {
-    const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string; intro?: boolean } | null;
-    if (n.type.name === 'riga' && b?.tipo === 'codice') return segniCodice(n, off, out);
-    if (n.type.name !== 'riga' || b?.tipo !== 'elenco') return;
-    const testo = n.textContent;
-    let k = 0;
-    let i = 0;
-    // La frase introduttiva (prima riga) non ha il pallino.
-    if (b.intro) {
-      const j = testo.indexOf('\n');
-      if (j < 0) return;
-      i = j + 1;
-    }
-    for (;;) {
-      const etichetta = b.numerato ? `${(b.inizio ?? 1) + k}${b.delim ?? '.'}` : '•';
-      out.push(
-        Decoration.widget(off + 1 + i, () => {
-          const s = document.createElement('span');
-          s.className = 'segno-voce';
-          s.textContent = etichetta;
-          s.contentEditable = 'false';
-          return s;
-        }, { side: -1, key: `v${etichetta}`, ignoreSelection: true }),
-      );
-      const j = testo.indexOf('\n', i);
-      if (j < 0) break;
-      i = j + 1;
-      k++;
-    }
-  });
+  doc.forEach((n, off) => segniNodo(n, off, out));
   return out;
+}
+
+/** Elementi del corpo cambiati da una transazione che non cambia il loro numero (es. battitura). */
+function cambiati(prima: PMNode, dopo: PMNode): number[] | null {
+  if (prima.childCount !== dopo.childCount) return null;
+  const out: number[] = [];
+  for (let i = 0; i < dopo.childCount; i++) if (prima.child(i) !== dopo.child(i)) out.push(i);
+  return out;
+}
+
+function posizioni(doc: PMNode): number[] {
+  const p: number[] = [];
+  doc.forEach((_n, off) => p.push(off));
+  return p;
+}
+
+function segniNodo(n: PMNode, off: number, out: Decoration[]) {
+  const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string; intro?: boolean } | null;
+  if (n.type.name === 'riga' && b?.tipo === 'codice') return segniCodice(n, off, out);
+  if (n.type.name !== 'riga' || b?.tipo !== 'elenco') return;
+  const testo = n.textContent;
+  let k = 0;
+  let i = 0;
+  // La frase introduttiva (prima riga) non ha il pallino.
+  if (b.intro) {
+    const j = testo.indexOf('\n');
+    if (j < 0) return;
+    i = j + 1;
+  }
+  for (;;) {
+    const etichetta = b.numerato ? `${(b.inizio ?? 1) + k}${b.delim ?? '.'}` : '•';
+    out.push(
+      Decoration.widget(off + 1 + i, () => {
+        const s = document.createElement('span');
+        s.className = 'segno-voce';
+        s.textContent = etichetta;
+        s.contentEditable = 'false';
+        return s;
+      }, { side: -1, key: `v${etichetta}`, ignoreSelection: true }),
+    );
+    const j = testo.indexOf('\n', i);
+    if (j < 0) break;
+    i = j + 1;
+    k++;
+  }
 }
 
 export const SegniBlocchi = Extension.create({
@@ -84,7 +100,22 @@ export const SegniBlocchi = Extension.create({
         key: new PluginKey('segniBlocchi'),
         state: {
           init: (_, s: EditorState) => DecorationSet.create(s.doc, segniElenchi(s.doc)),
-          apply: (tr, vecchio, _p, s) => (tr.docChanged ? DecorationSet.create(s.doc, segniElenchi(s.doc)) : vecchio),
+          apply: (tr, vecchio, _p, s) => {
+            if (!tr.docChanged) return vecchio;
+            // Battitura: si ridisegnano solo i segni delle righe cambiate (il documento può essere lungo).
+            const k = cambiati(tr.before, s.doc);
+            if (!k || k.length > 20) return DecorationSet.create(s.doc, segniElenchi(s.doc));
+            let set = vecchio.map(tr.mapping, s.doc);
+            const pos = posizioni(s.doc);
+            for (const i of k) {
+              const n = s.doc.child(i);
+              set = set.remove(set.find(pos[i], pos[i] + n.nodeSize));
+              const nuovi: Decoration[] = [];
+              segniNodo(n, pos[i], nuovi);
+              set = set.add(s.doc, nuovi);
+            }
+            return set;
+          },
         },
         props: {
           decorations(state) {
@@ -173,7 +204,14 @@ export function creaPiegatura(piegati: Set<string>, cambia: (id: string) => void
           key: PIEGA,
           state: {
             init: (_, s: EditorState) => calcola(s.doc),
-            apply: (tr, vecchio, _p, s) => (tr.docChanged || tr.getMeta(PIEGA) ? calcola(s.doc) : vecchio),
+            apply: (tr, vecchio, _p, s) => {
+              if (tr.getMeta(PIEGA)) return calcola(s.doc);
+              if (!tr.docChanged) return vecchio;
+              // Se cambia solo il testo di paragrafi (non titoli né l'ordine), basta spostare i segni.
+              const k = cambiati(tr.before, s.doc);
+              if (k && k.every((i) => s.doc.child(i).type.name !== 'titolo' && tr.before.child(i).type.name !== 'titolo')) return vecchio.map(tr.mapping, s.doc);
+              return calcola(s.doc);
+            },
           },
           props: {
             decorations(state) {

@@ -321,6 +321,19 @@ verifica('"- " dopo una frase attacca i punti al paragrafo: frase + punti = una 
 verifica('la frase non ha il pallino, i punti sì', (await page.locator('.riga.con-intro .segno-voce').count()) === 2);
 await foto('9b-frase-e-punti');
 
+// 9c. Clic destro: menu con formattazione e tipo, anche senza selezione.
+await page.click('.riga .centro >> text=Paragrafo dopo.', { button: 'right' });
+verifica('il clic destro apre il menu di formattazione', await page.isVisible('.menu-contestuale'));
+await foto('9c-menu-destro');
+await page.click('.menu-contestuale .voce:has-text("Grassetto")');
+await page.keyboard.type('forte');
+fr = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => e.centro?.testo));
+verifica('Grassetto dal menu senza selezione: si scrive in grassetto', fr.some((t) => t?.includes('**forte**')), JSON.stringify(fr));
+await page.click('.riga .centro >> text=Prima riga.', { button: 'right' });
+await page.click('.menu-contestuale .voce:has-text("Titolo 2")');
+fr = await page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => (e.tipo === 'titolo' ? e.testo : e.centro?.testo)));
+verifica('Titolo 2 dal menu cambia il paragrafo', fr[0] === '## Prima riga.', fr[0]);
+
 // 10. Ctrl+A e ⌫: sparisce il tronco, le alternative restano al loro posto con il centro vuoto.
 await page.evaluate(() => window.__branchProva.carica('# Titolo\n\nUno.\n\n<!-- centro id=c1 -->\nDue.\n\n<!-- ramo id=a1 lato=destra\nAlternativa.\n-->\n\nTre.\n'));
 await page.waitForTimeout(200);

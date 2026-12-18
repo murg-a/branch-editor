@@ -134,7 +134,7 @@ export class BarraFormato {
     ({ bold: () => c.toggleBold(), italic: () => c.toggleItalic(), strike: () => c.toggleStrike(), code: () => c.toggleCode() })[s]().run();
   }
 
-  private apriLink() {
+  apriLink() {
     if (this.inBloccoGrezzo()) return this.azioni.avvisa('in tabelle e codice il testo resta senza formattazione');
     this.modoLink = true;
     this.campo.value = this.editor.getAttributes('link').href ?? '';
@@ -199,4 +199,150 @@ export class BarraFormato {
     this.el.style.left = left + 'px';
     this.el.style.top = top + 'px';
   }
+}
+
+// ---------------------------------------------------------------------------
+// Il menu del clic destro: le stesse azioni della barra, anche senza selezione, con le
+// scorciatoie scritte accanto (così si imparano). Maiusc+clic destro apre il menu del browser
+// (serve per le correzioni dell'ortografia).
+
+interface AzioniMenu extends AzioniBarra {
+  link(): void;
+  alternativa(): void;
+}
+
+type Voce = { etichetta: string; tasti?: string; fa: () => void; attiva?: boolean; spenta?: boolean } | '-';
+
+export class MenuContestuale {
+  private el: HTMLElement | null = null;
+  private via = (e: Event) => {
+    if (e instanceof KeyboardEvent ? e.key === 'Escape' : !this.el?.contains(e.target as Node)) this.chiudi();
+  };
+
+  constructor(
+    private editor: Editor,
+    private contenitore: HTMLElement,
+    private azioni: AzioniMenu,
+  ) {
+    editor.view.dom.addEventListener('contextmenu', this.apri);
+  }
+
+  distruggi() {
+    this.editor.view.dom.removeEventListener('contextmenu', this.apri);
+    this.chiudi();
+  }
+
+  private apri = (e: MouseEvent) => {
+    if (e.shiftKey) return; // menu del browser
+    e.preventDefault();
+    this.chiudi();
+    const ed = this.editor;
+    const sel = ed.state.selection;
+    const grezzo = sel.$from.depth >= 1 && !!sel.$from.node(1).attrs.grezzo;
+    const tipo = sel.$from.index(0) === sel.$to.index(0) ? this.azioni.tipoAttuale() : null;
+    const segno = (nome: Segno, etichetta: string, tasti: string): Voce => ({
+      etichetta,
+      tasti,
+      attiva: ed.isActive(nome),
+      spenta: grezzo,
+      fa: () => {
+        const c = ed.chain().focus();
+        ({ bold: () => c.toggleBold(), italic: () => c.toggleItalic(), strike: () => c.toggleStrike(), code: () => c.toggleCode() })[nome]().run();
+      },
+    });
+    const blocco = (v: Destinazione, etichetta: string, tasti: string): Voce => ({ etichetta, tasti, attiva: tipo === v, spenta: !tipo || (tipo === 'altro'), fa: () => this.azioni.tipo(v) });
+    const esegui = (cmd: string) => () => {
+      ed.commands.focus();
+      if (!document.execCommand(cmd)) this.azioni.avvisa(`usa ${cmd === 'paste' ? 'Ctrl+V' : cmd === 'copy' ? 'Ctrl+C' : 'Ctrl+X'}`);
+    };
+    const voci: Voce[] = [
+      { etichetta: 'Taglia', tasti: 'Ctrl+X', spenta: sel.empty, fa: esegui('cut') },
+      { etichetta: 'Copia', tasti: 'Ctrl+C', spenta: sel.empty, fa: esegui('copy') },
+      {
+        etichetta: 'Incolla',
+        tasti: 'Ctrl+V',
+        fa: () => {
+          ed.commands.focus();
+          navigator.clipboard?.readText?.().then(
+            (t) => ed.view.someProp('handlePaste', (f) => f(ed.view, new ClipboardEvent('paste', { clipboardData: datiDa(t) }), ed.state.doc.slice(0, 0))),
+            () => this.azioni.avvisa('il browser non permette di incollare dal menu: usa Ctrl+V'),
+          );
+        },
+      },
+      '-',
+      segno('bold', 'Grassetto', 'Ctrl+B'),
+      segno('italic', 'Corsivo', 'Ctrl+I'),
+      segno('strike', 'Barrato', 'Ctrl+Maiusc+X'),
+      segno('code', 'Codice nella riga', 'Ctrl+E'),
+      { etichetta: 'Link…', spenta: sel.empty || grezzo, attiva: ed.isActive('link'), fa: () => this.azioni.link() },
+      '-',
+      blocco('testo', 'Paragrafo', 'Ctrl+Alt+0'),
+      blocco(1, 'Titolo 1', 'Ctrl+Alt+1'),
+      blocco(2, 'Titolo 2', 'Ctrl+Alt+2'),
+      blocco(3, 'Titolo 3', 'Ctrl+Alt+3'),
+      blocco('elenco', 'Elenco puntato', 'Ctrl+Maiusc+8'),
+      blocco('elenco-numerato', 'Elenco numerato', 'Ctrl+Maiusc+7'),
+      blocco('citazione', 'Citazione', 'Ctrl+Maiusc+9'),
+      blocco('codice', 'Blocco di codice', 'Ctrl+Alt+C'),
+      '-',
+      { etichetta: 'Nuova alternativa accanto', tasti: '+', fa: () => this.azioni.alternativa() },
+    ];
+
+    const m = document.createElement('div');
+    m.className = 'menu-contestuale galleggiante';
+    m.setAttribute('role', 'menu');
+    for (const v of voci) {
+      if (v === '-') {
+        const s = document.createElement('div');
+        s.className = 'separatore';
+        m.append(s);
+        continue;
+      }
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'voce' + (v.attiva ? ' attiva' : '');
+      b.setAttribute('role', 'menuitem');
+      b.disabled = !!v.spenta;
+      b.innerHTML = '<span class="segno-attivo"></span><span class="nome"></span><span class="tasti"></span>';
+      (b.children[0] as HTMLElement).textContent = v.attiva ? '✓' : '';
+      (b.children[1] as HTMLElement).textContent = v.etichetta;
+      (b.children[2] as HTMLElement).textContent = v.tasti ?? '';
+      b.addEventListener('mousedown', (ev) => ev.preventDefault());
+      b.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        this.chiudi();
+        v.fa();
+      });
+      m.append(b);
+    }
+    const nota = document.createElement('div');
+    nota.className = 'nota-menu';
+    nota.textContent = 'Maiusc+clic destro: menu del browser (correzioni)';
+    m.append(nota);
+    this.contenitore.append(m);
+    // Posizione: dove si è cliccato, dentro la finestra.
+    const box = this.contenitore.getBoundingClientRect();
+    const x = Math.min(e.clientX, window.innerWidth - m.offsetWidth - 8);
+    const y = Math.min(e.clientY, window.innerHeight - m.offsetHeight - 8);
+    m.style.left = x - box.left + 'px';
+    m.style.top = Math.max(8, y) - box.top + 'px';
+    this.el = m;
+    setTimeout(() => {
+      document.addEventListener('mousedown', this.via, true);
+      document.addEventListener('keydown', this.via, true);
+    });
+  };
+
+  private chiudi() {
+    this.el?.remove();
+    this.el = null;
+    document.removeEventListener('mousedown', this.via, true);
+    document.removeEventListener('keydown', this.via, true);
+  }
+}
+
+function datiDa(t: string): DataTransfer {
+  const d = new DataTransfer();
+  d.setData('text/plain', t);
+  return d;
 }

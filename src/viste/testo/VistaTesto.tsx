@@ -21,7 +21,7 @@ import { convertiBlocco, leggiBlocco, leggiMarkdown, scriviBlocco, type Destinaz
 import { Collegamento, DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
 import { PIEGA, SegniBlocchi, creaPiegatura } from './decorazioni';
-import { BarraFormato } from './barra-formato';
+import { BarraFormato, MenuContestuale } from './barra-formato';
 import './testo.css';
 
 const TIPI_SEMPLICI = new Set(['testo', 'immagine']);
@@ -64,6 +64,7 @@ class ControlloreTesto {
   /** Titoli chiusi (stato della vista). */
   private piegati = new Set<Id>();
   private barra: BarraFormato;
+  private menu: MenuContestuale;
 
   constructor(
     el: HTMLElement,
@@ -198,6 +199,16 @@ class ControlloreTesto {
       tipoAttuale: () => this.tipoQui(),
       avvisa: (m) => this.avvisa(m),
     });
+    this.menu = new MenuContestuale(this.editor, el, {
+      tipo: (v) => this.cambiaTipoQui(v),
+      tipoAttuale: () => this.tipoQui(),
+      avvisa: (m) => this.avvisa(m),
+      link: () => this.barra.apriLink(),
+      alternativa: () => {
+        const r = this.rigaCorrente();
+        if (r?.node.type.name === 'riga') azioni.aggiungi(r.node.attrs.id, 'destra');
+      },
+    });
 
     this.editor.view.dom.addEventListener('keydown', () => (this.inizioBattuta = performance.now()), true);
     this.editor.view.dom.addEventListener('mousedown', () => this.nucleo.chiudiPasso(), true);
@@ -213,6 +224,7 @@ class ControlloreTesto {
   distruggi() {
     this.smetti();
     this.barra.distruggi();
+    this.menu.distruggi();
     this.editor.destroy();
   }
 
