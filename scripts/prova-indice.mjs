@@ -264,6 +264,13 @@ verifica('◂ si spegne quando la mappa è al bordo', !(await page.isEnabled(sin
 await pausa(300);
 verifica('e la mappa non scatta', Math.abs(panBordo - (await page.evaluate(() => document.querySelector('.fascia').getBoundingClientRect().left))) < 1);
 
+// Mappa: un'alternativa lasciata nello spazio sotto il testo va in fondo al tronco.
+const nPrima = await page.evaluate(() => window.__branchNucleo.leggi().corpo.length);
+await page.locator('.riga-mappa .ramo').first().dragTo(page.locator('.fondo-tronco'), { targetPosition: { x: 400, y: 30 } });
+await pausa(300);
+const fondo = await page.evaluate(() => { const c = window.__branchNucleo.leggi().corpo; return { n: c.length, ultimo: c.at(-1).centro?.testo ?? '' }; });
+verifica('nella Mappa un’alternativa lasciata sotto il testo va in fondo al tronco', fondo.n === nPrima + 1 && fondo.ultimo.startsWith('Primo'), JSON.stringify(fondo));
+
 verifica('nessun errore nella pagina', errori.length === 0, errori.join(' | '));
 await browser.close();
 console.log(tutto ? '\nTutte le prove dei pezzi 5 e 6 sono passate.' : '\nALCUNE PROVE NON SONO PASSATE.');

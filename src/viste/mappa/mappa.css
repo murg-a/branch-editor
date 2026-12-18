@@ -30,7 +30,7 @@
 
 .ramo { position: absolute; top: 0; box-sizing: border-box; background: var(--foglio); border: 1px solid var(--filetto); border-radius: var(--g-raggio); color: var(--tenue); padding: var(--g-bpad); display: flex; flex-direction: column; justify-content: center; gap: 2px; overflow: hidden; }
 .ramo:hover { border-color: var(--tenue); }
-.ramo.scelto { border-color: var(--inchiostro); box-shadow: 0 0 0 1px var(--inchiostro); }
+.ramo.scelto { border-color: var(--accento); box-shadow: 0 0 0 1px var(--accento); }
 .ramo.preso, .tronco.preso { opacity: .35; }
 .titolo-scheda { display: block; font-size: 11px; font-weight: 600; color: var(--inchiostro); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .tronco .titolo-scheda { margin-bottom: 2px; }
@@ -100,3 +100,8 @@
   .comparsa { top: 16px; }
 }
 .riga-titolo { scroll-margin-top: 24px; }
+
+/* In fondo al testo: compare solo mentre si trascina un paragrafo. */
+.fondo-tronco { flex: 1 1 auto; min-height: 96px; margin-bottom: -96px; }
+.fondo-segno { height: 56px; display: flex; align-items: center; justify-content: center; border: 1px dashed var(--filetto); border-radius: var(--g-raggio); color: var(--tenue); font-size: 12px; }
+.fondo-tronco.bersaglio .fondo-segno { border-color: var(--accento); color: var(--accento); background: color-mix(in srgb, var(--accento) 8%, transparent); }

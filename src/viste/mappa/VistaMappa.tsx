@@ -54,7 +54,7 @@ function contiene(e: Elemento, id: Id): boolean {
 
 // ---------------------------------------------------------------- bersaglio del trascinamento
 
-type Bersaglio = { elemento: Id; dove: 'sinistra' | 'destra' | 'centro' | 'prima' | 'dopo' } | { attesa: true };
+type Bersaglio = { elemento: Id; dove: 'sinistra' | 'destra' | 'centro' | 'prima' | 'dopo' | 'fondo' } | { attesa: true };
 
 // ---------------------------------------------------------------- vista
 
@@ -104,6 +104,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
   }, [z, stretto, larghezza]);
   const TL = (stretto ? G.m + G.bm : G.m + G.bw + G.gl) + stato.panX;
   const numeri = useMemo(() => numeraStruttura(doc.corpo), [doc.corpo]);
+  const ultimoId = doc.corpo[doc.corpo.length - 1]?.id ?? null;
 
   // Quanto si può scorrere di lato: fin dove arrivano i rami.
   const limiti = useMemo(() => {
@@ -219,9 +220,9 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
       return;
     }
     let verso: Destinazione;
-    if (b.dove === 'prima' || b.dove === 'dopo') {
+    if (b.dove === 'prima' || b.dove === 'dopo' || b.dove === 'fondo') {
       const i = doc.corpo.findIndex((x) => x.id === b.elemento);
-      verso = { dopo: b.dove === 'dopo' ? b.elemento : i > 0 ? doc.corpo[i - 1].id : null };
+      verso = { dopo: b.dove !== 'prima' ? b.elemento : i > 0 ? doc.corpo[i - 1].id : null };
     } else verso = { riga: b.elemento, lato: b.dove };
     if (esegui({ nome: 'SpostaParagrafo', paragrafo: id, verso })) setScelto(id);
   };
@@ -272,6 +273,22 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
                 />
               ),
             )}
+            {/* Sotto l'ultima riga: lasciare qui mette il paragrafo in fondo al testo. */}
+            <div
+              className={'fondo-tronco' + (trascinato ? ' attivo' : '') + (bersaglio && 'elemento' in bersaglio && bersaglio.elemento === ultimoId && bersaglio.dove === 'fondo' ? ' bersaglio' : '')}
+              onDragOver={(e) => {
+                if (!trascinato || !ultimoId) return;
+                e.preventDefault();
+                e.dataTransfer.dropEffect = 'move';
+                if (!bersaglio || !('elemento' in bersaglio) || bersaglio.dove !== 'fondo') setBersaglio({ elemento: ultimoId, dove: 'fondo' });
+              }}
+            >
+              {trascinato && (
+                <div className="fondo-segno" style={{ marginLeft: TL - 8, width: G.Tw + 16 }}>
+                  In fondo al testo
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <div className="sfuma sfuma-sx" aria-hidden="true" />
