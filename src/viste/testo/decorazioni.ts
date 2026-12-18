@@ -1,0 +1,151 @@
+// Vista Testo · segni disegnati sopra il testo, che non fanno parte del testo:
+// - i pallini e i numeri delle voci degli elenchi (nel file sono "- " e "1. ");
+// - il triangolo per richiudere un titolo, e le righe nascoste sotto un titolo chiuso.
+// Nessuno di questi segni cambia il documento: chiudere un titolo è uno stato della vista.
+
+import { Extension } from '@tiptap/core';
+import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { Decoration, DecorationSet } from '@tiptap/pm/view';
+import type { Node as PMNode } from '@tiptap/pm/model';
+
+export const PIEGA = new PluginKey('piegatura');
+
+// ---------------------------------------------------------------- elenchi
+
+function segniElenchi(doc: PMNode): Decoration[] {
+  const out: Decoration[] = [];
+  doc.forEach((n, off) => {
+    const b = n.attrs.blocco as { tipo: string; numerato?: boolean; inizio?: number; delim?: string } | null;
+    if (n.type.name !== 'riga' || b?.tipo !== 'elenco') return;
+    const testo = n.textContent;
+    let k = 0;
+    let i = 0;
+    for (;;) {
+      const etichetta = b.numerato ? `${(b.inizio ?? 1) + k}${b.delim ?? '.'}` : '•';
+      out.push(
+        Decoration.widget(off + 1 + i, () => {
+          const s = document.createElement('span');
+          s.className = 'segno-voce';
+          s.textContent = etichetta;
+          s.contentEditable = 'false';
+          return s;
+        }, { side: -1, key: `v${etichetta}`, ignoreSelection: true }),
+      );
+      const j = testo.indexOf('\n', i);
+      if (j < 0) break;
+      i = j + 1;
+      k++;
+    }
+  });
+  return out;
+}
+
+export const SegniBlocchi = Extension.create({
+  name: 'segniBlocchi',
+  addProseMirrorPlugins() {
+    return [
+      new Plugin({
+        key: new PluginKey('segniBlocchi'),
+        state: {
+          init: (_, s: EditorState) => DecorationSet.create(s.doc, segniElenchi(s.doc)),
+          apply: (tr, vecchio, _p, s) => (tr.docChanged ? DecorationSet.create(s.doc, segniElenchi(s.doc)) : vecchio),
+        },
+        props: {
+          decorations(state) {
+            return this.getState(state);
+          },
+        },
+      }),
+    ];
+  },
+});
+
+// ---------------------------------------------------------------- titoli richiudibili
+
+/** Crea l'estensione; `piegati` è l'insieme dei titoli chiusi, tenuto dalla vista. */
+export function creaPiegatura(piegati: Set<string>, cambia: (id: string) => void) {
+  const calcola = (doc: PMNode): DecorationSet => {
+    const out: Decoration[] = [];
+    let chiusoLivello = 0; // 0 = niente da nascondere
+    let contaDa: { pos: number; n: number } | null = null;
+    const chiudiConta = () => {
+      if (!contaDa) return;
+      const { pos, n } = contaDa;
+      out.push(
+        Decoration.widget(pos, () => {
+          const s = document.createElement('span');
+          s.className = 'conta-piegati';
+          s.contentEditable = 'false';
+          s.textContent = n === 1 ? '1 paragrafo' : `${n} paragrafi`;
+          return s;
+        }, { side: 1, key: `c${n}`, ignoreSelection: true }),
+      );
+      contaDa = null;
+    };
+    doc.forEach((n, off) => {
+      if (n.type.name === 'titolo') {
+        const livello = n.attrs.livello as number;
+        if (chiusoLivello && livello <= chiusoLivello) {
+          chiusoLivello = 0;
+          chiudiConta();
+        }
+        if (chiusoLivello) {
+          out.push(Decoration.node(off, off + n.nodeSize, { class: 'piegato' }));
+          if (contaDa) contaDa.n++;
+          return;
+        }
+        const id = n.attrs.id as string;
+        const chiuso = piegati.has(id);
+        out.push(
+          Decoration.widget(off + 1, () => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'piega' + (chiuso ? ' chiuso' : '');
+            b.contentEditable = 'false';
+            b.title = chiuso ? 'Mostra la sezione' : 'Richiudi la sezione';
+            b.setAttribute('aria-label', b.title);
+            b.setAttribute('aria-expanded', String(!chiuso));
+            b.innerHTML = '<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3l3 4 3-4z"/></svg>';
+            b.addEventListener('mousedown', (e) => e.preventDefault());
+            b.addEventListener('click', (e) => {
+              e.preventDefault();
+              cambia(id);
+            });
+            return b;
+          }, { side: -1, key: `p${id}${chiuso}`, ignoreSelection: true }),
+        );
+        if (chiuso) {
+          out.push(Decoration.node(off, off + n.nodeSize, { class: 'titolo-chiuso' }));
+          chiusoLivello = livello;
+          contaDa = { pos: off + n.nodeSize - 1, n: 0 };
+        }
+        return;
+      }
+      if (chiusoLivello) {
+        out.push(Decoration.node(off, off + n.nodeSize, { class: 'piegato' }));
+        if (contaDa) contaDa.n++;
+      }
+    });
+    chiudiConta();
+    return DecorationSet.create(doc, out);
+  };
+  return Extension.create({
+    name: 'piegatura',
+    addProseMirrorPlugins() {
+      return [
+        new Plugin({
+          key: PIEGA,
+          state: {
+            init: (_, s: EditorState) => calcola(s.doc),
+            apply: (tr, vecchio, _p, s) => (tr.docChanged || tr.getMeta(PIEGA) ? calcola(s.doc) : vecchio),
+          },
+          props: {
+            decorations(state) {
+              return this.getState(state);
+            },
+          },
+        }),
+      ];
+    },
+  });
+}

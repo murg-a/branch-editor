@@ -118,7 +118,8 @@ verifica('⌫ su una riga con alternative è bloccato con un avviso', avviso.inc
 
 // 6. Nuova alternativa dal margine e scrittura nell'anteprima
 await page.hover(sel);
-await page.click(`.riga[data-id="${r7.id}"] .margine button.piu`);
+await page.hover(`.riga[data-id="${r7.id}"]`);
+await page.click(`.riga[data-id="${r7.id}"] .azioni-riga button.piu`);
 await page.waitForTimeout(50);
 await page.keyboard.type('Alternativa scritta ora');
 ora = await riga('p7');
@@ -163,6 +164,101 @@ verifica('una modifica fatta nella mappa compare nel Testo', (await page.textCon
 await page.click('.riga .centro');
 await page.keyboard.press('Control+z');
 verifica('↶ nel Testo annulla la modifica fatta nella mappa', !(await page.textContent('.editor-branch')).includes('Dalla mappa.'));
+
+// 9. Scrittura completa (pezzo 3)
+await page.evaluate(() => window.__branchProva.carica('# Capitolo\n\nPrimo paragrafo da formattare.\n\nSecondo.\n\n| a | b |\n|---|---|\n| 1 | 2 |\n'));
+await page.waitForTimeout(200);
+const centri = () => page.evaluate(() => window.__branchNucleo.leggi().corpo.map((e) => (e.tipo === 'titolo' ? e.testo : e.centro ? `${e.centro.tipo}:${e.centro.testo}` : '∅')));
+// Seleziono "Primo" con il doppio clic: compare la barra di formattazione.
+await page.click('.riga .centro >> text=Primo');
+await page.keyboard.press('Home');
+await page.keyboard.press('Shift+Control+ArrowRight');
+await page.waitForTimeout(100);
+verifica('selezionando del testo compare la barra di formattazione', await page.isVisible('.barra-formato'));
+await foto('9-barra-formato');
+await page.click('.barra-formato .pulsante-formato.bold');
+let c = await centri();
+verifica('G mette il grassetto (nel file **…**)', c[1].includes('**Primo**'), c[1]);
+await page.keyboard.press('Control+i');
+c = await centri();
+verifica('Ctrl+I mette il corsivo', c[1].includes('***Primo***') || c[1].includes('**_Primo_**') || c[1].includes('***Primo***'), c[1]);
+await page.click('.barra-formato .pulsante-formato.link');
+await page.fill('.campo-link input', 'esempio.it');
+await page.keyboard.press('Enter');
+c = await centri();
+verifica('il link si mette dalla barra e nel file è [testo](https://…)', /\[.*Primo.*\]\(https:\/\/esempio\.it\)/.test(c[1]), c[1]);
+await page.keyboard.press('Control+z');
+await page.keyboard.press('Control+z');
+await page.keyboard.press('Control+z');
+c = await centri();
+verifica('↶ toglie link, corsivo e grassetto uno alla volta', c[1] === 'testo:Primo paragrafo da formattare.', c[1]);
+// Markdown digitato: "- " fa un elenco, Invio una voce nuova, Invio su voce vuota esce.
+await page.click('.riga .centro >> text=Secondo.');
+await page.keyboard.press('End');
+await page.keyboard.press('Enter');
+await page.keyboard.type('- uno');
+await page.keyboard.press('Enter');
+await page.keyboard.type('due **forte**');
+await page.keyboard.press('Enter');
+await page.keyboard.press('Enter');
+await page.keyboard.type('Dopo l’elenco.');
+c = await centri();
+const kEl = c.findIndex((x) => x.startsWith('elenco:'));
+verifica('"- " all’inizio crea un elenco; Invio fa una voce nuova', kEl > 0 && c[kEl] === 'elenco:- uno\n- due **forte**', c[kEl]);
+verifica('Invio su una voce vuota esce dall’elenco', c[kEl + 1] === 'testo:Dopo l’elenco.', c[kEl + 1]);
+verifica('le voci si vedono con il pallino, senza "- "', (await page.locator('.riga.blocco-elenco .segno-voce').count()) === 2 && !(await page.textContent('.riga.blocco-elenco .centro')).includes('- '));
+await foto('9-elenco');
+// "## " fa un titolo; Ctrl+Maiusc+7 rende l'elenco numerato.
+await page.keyboard.press('Enter');
+await page.keyboard.type('## Sezione nuova');
+c = await centri();
+verifica('"## " all’inizio fa un titolo di 2° livello', c.includes('## Sezione nuova'), c.join(' | '));
+await page.click('.riga.blocco-elenco .centro');
+await page.keyboard.press('Control+Shift+7');
+c = await centri();
+verifica('Ctrl+Maiusc+7 trasforma l’elenco in numerato', c.some((x) => x === 'elenco:1. uno\n2. due **forte**'), c.join(' | '));
+// Titolo richiudibile.
+await page.hover('h1.titolo');
+await page.click('h1.titolo .piega');
+const nascoste = await page.locator('.piegato').count();
+verifica('il triangolo richiude la sezione (le righe restano nel documento)', nascoste >= 4 && (await centri()).length === c.length, String(nascoste));
+await foto('9-titolo-chiuso');
+await page.click('h1.titolo .piega');
+verifica('e la riapre', (await page.locator('.piegato').count()) === 0);
+// Incollare più paragrafi: un solo ↶.
+await page.click('.riga .centro >> text=Secondo.');
+await page.keyboard.press('End');
+const quante = (await centri()).length;
+await page.evaluate(() => {
+  const dt = new DataTransfer();
+  dt.setData('text/plain', ' incollato.\n\n# Titolo incollato\n\nUltimo incollato.');
+  document.querySelector('.ProseMirror').dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+});
+c = await centri();
+verifica('incollare più paragrafi crea righe e titoli', c.length === quante + 2 && c.includes('# Titolo incollato') && c.some((x) => x === 'testo:Secondo. incollato.'), c.join(' | '));
+await page.keyboard.press('Control+z');
+verifica('un solo ↶ toglie tutto l’incollato', (await centri()).length === quante);
+// ◇ sulla tabella, + fuori dal foglio.
+const rigaTab = page.locator('.riga[data-tipo="tabella"]');
+await rigaTab.hover();
+verifica('la tabella ha il ◇ (si potrà trasformare)', await rigaTab.locator('.azioni-riga .trasforma').isVisible());
+await rigaTab.locator('.azioni-riga .trasforma').click();
+verifica('il ◇ dice che cosa si potrà fare e quando', (await page.textContent('.menu-trasforma')).includes('fase 3'));
+await foto('9-trasforma');
+await page.keyboard.press('Escape');
+const bordo = await page.evaluate(() => document.querySelector('.foglio').getBoundingClientRect().right);
+const piu = await page.evaluate(() => [...document.querySelectorAll('.azioni-riga .piu')].map((b) => { const r = b.getBoundingClientRect(); return Math.round(r.left); }));
+verifica('il + sta fuori dal bordo destro del foglio, allineato per tutte le righe', piu.every((x) => x > bordo && x === piu[0]), `${Math.round(bordo)} ${piu.join(',')}`);
+// Zoom del foglio.
+const largo = await page.evaluate(() => document.querySelector('.foglio').getBoundingClientRect().width);
+await page.click('button[aria-label^="Aspetto"]');
+await page.click('button[aria-label="Ingrandisci il foglio"]');
+await page.click('button[aria-label="Ingrandisci il foglio"]');
+const largo2 = await page.evaluate(() => document.querySelector('.foglio').getBoundingClientRect().width);
+verifica('lo zoom del foglio lo allarga (120%)', Math.abs(largo2 / largo - 1.2) < 0.02, `${largo} → ${largo2}`);
+await page.click('button[aria-label="Rimpicciolisci il foglio"]');
+await page.click('button[aria-label="Rimpicciolisci il foglio"]');
+await page.keyboard.press('Escape');
 
 // 8. Salvataggio: il .md scritto si rilegge uguale
 const giro = await page.evaluate(() => window.__branchNucleo.leggi().corpo.length);

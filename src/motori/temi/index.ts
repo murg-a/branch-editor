@@ -69,14 +69,20 @@ export interface Aspetto {
   interlinea: Interlinea;
   colonna: Colonna;
   foglio: boolean;
+  /** Zoom del foglio in Testo, in percento: ingrandisce insieme foglio e testo. */
+  zoom: number;
 }
 
-export const ASPETTO_PREDEFINITO: Aspetto = { tema: 'chiaro', faccia: 'serif', pt: 12, interlinea: 'normale', colonna: 'media', foglio: true };
+export const ZOOM_FOGLIO_MIN = 80;
+export const ZOOM_FOGLIO_MAX = 150;
+
+export const ASPETTO_PREDEFINITO: Aspetto = { tema: 'chiaro', faccia: 'serif', pt: 12, interlinea: 'normale', colonna: 'media', foglio: true, zoom: 100 };
 
 /** Tutte le variabili CSS che servono a disegnare con un certo aspetto. */
 export function variabiliCSS(a: Aspetto): Record<string, string> {
   const t = TEMI[a.tema];
   const il = INTERLINEA[a.interlinea];
+  const z = a.zoom / 100;
   return {
     '--foglio': t.foglio,
     '--scrivania': a.foglio ? t.scrivania : t.foglio,
@@ -88,11 +94,11 @@ export function variabiliCSS(a: Aspetto): Record<string, string> {
     '--carattere-corpo': a.faccia === 'serif' ? CARATTERI.serif : CARATTERI.sans,
     '--carattere-ui': CARATTERI.sans,
     '--carattere-mono': CARATTERI.mono,
-    '--testo': pxTesto(a.pt, a.faccia) + 'px',
+    '--testo': Math.round(pxTesto(a.pt, a.faccia) * z * 10) / 10 + 'px',
     '--interlinea': String(il.riga),
     '--spazio-paragrafo': il.paragrafo + 'em',
-    '--larghezza-foglio': LARGHEZZA_FOGLIO + 'px',
-    '--margine-foglio': (LARGHEZZA_FOGLIO - COLONNA[a.colonna]) / 2 + 'px',
+    '--larghezza-foglio': Math.round(LARGHEZZA_FOGLIO * z) + 'px',
+    '--margine-foglio': Math.round(((LARGHEZZA_FOGLIO - COLONNA[a.colonna]) / 2) * z) + 'px',
     '--schema-colori': a.tema === 'scuro' ? 'dark' : 'light',
   };
 }

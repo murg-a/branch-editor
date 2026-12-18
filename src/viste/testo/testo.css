@@ -7,7 +7,7 @@
   background: var(--foglio); border: 1px solid var(--bordo-foglio); border-bottom: 0;
   padding: 48px var(--margine-foglio) 160px;
   font-family: var(--carattere-corpo); font-size: var(--testo); line-height: var(--interlinea);
-  color: var(--inchiostro);
+  color: var(--inchiostro); position: relative;
 }
 .editor-branch, .editor-branch:focus-visible { outline: none; }
 .editor-branch .titolo { font-family: var(--carattere-corpo); font-weight: 600; margin: 1.1em 0 .5em; }
@@ -18,6 +18,8 @@
 .editor-branch strong { font-weight: 600; }
 .editor-branch code { font-family: var(--carattere-mono); font-size: .72em; background: color-mix(in srgb, var(--tenue) 12%, transparent); padding: 1px 4px; border-radius: 2px; }
 .md { color: var(--tenue); }
+.editor-branch s { text-decoration-thickness: 1px; }
+.editor-branch .collegamento { color: inherit; text-decoration: underline; text-decoration-color: var(--accento); text-decoration-thickness: 1px; text-underline-offset: .18em; cursor: text; }
 
 /* ---- Righe ---- */
 .riga { position: relative; margin: 0 0 var(--spazio-paragrafo); }
@@ -47,9 +49,63 @@
 .riga .margine button.attivo { background: var(--accento); color: var(--foglio); }
 .riga .margine .posizione { font-variant-numeric: tabular-nums; font-size: 13px; padding: 0 1px; }
 .riga .margine .scegli { font-weight: 400; }
-.riga .margine .piu { color: var(--tenue); font-weight: 400; font-size: 16px; opacity: 0; margin-left: 4px; }
-.riga:hover .margine .piu, .riga .margine .piu:focus-visible { opacity: 1; }
-.riga .margine .piu:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent) !important; color: var(--inchiostro); }
+.riga .margine .piu { display: none; color: var(--tenue); font-weight: 400; font-size: 16px; margin-left: 4px; }
+
+/* + e ◇: fuori dal bordo destro del foglio, a metà altezza del paragrafo; si vedono passando
+   sul paragrafo o quando ci si scrive. Il ◇ dice che il paragrafo può diventare grafico o slide. */
+.riga .azioni-riga {
+  position: absolute; top: 50%; left: calc(100% + var(--margine-foglio) + 12px); transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 2px; user-select: none;
+  font: 400 16px/1 var(--carattere-ui); color: var(--tenue); opacity: 0;
+}
+.riga:hover .azioni-riga, .riga:focus-within .azioni-riga, .riga .azioni-riga:has(.menu-trasforma) { opacity: 1; }
+.riga .azioni-riga button { width: 24px; height: 24px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: inherit; }
+.riga .azioni-riga button:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
+.riga .azioni-riga .trasforma { font-size: 14px; }
+.riga .azioni-riga .trasforma:hover { color: var(--accento); }
+.menu-trasforma { position: absolute; top: 0; right: 30px; width: 300px; padding: 12px 16px; font: 400 13px/1.4 var(--carattere-ui); color: var(--inchiostro); z-index: 10; text-align: left; }
+.menu-trasforma .titolo-menu { font: 600 11px/16px var(--carattere-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); margin-bottom: 8px; }
+.voce-trasforma { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; padding: 6px 0; border-top: 1px solid var(--filetto); }
+.voce-trasforma .cosa { font-weight: 600; }
+.voce-trasforma .fase { color: var(--tenue); font-size: 11px; font-variant-numeric: tabular-nums; }
+.nota-trasforma { margin: 8px 0 0; color: var(--tenue); font-size: 12px; }
+
+/* Elenchi e citazioni come nel risultato: le voci hanno il pallino o il numero, il testo è allineato. */
+.riga.blocco-elenco .centro { padding-left: 1.5em; }
+.riga.blocco-elenco.numerato .centro { padding-left: 2em; }
+.segno-voce { display: inline-block; width: 1.5em; margin-left: -1.5em; color: var(--tenue); user-select: none; font-variant-numeric: tabular-nums; }
+.numerato .segno-voce { width: 2em; margin-left: -2em; }
+.riga.blocco-citazione .centro { padding-left: 1.2em; border-left: 1px solid var(--filetto); font-style: italic; }
+
+/* Titoli richiudibili: il triangolo compare nel margine sinistro passando sul titolo. */
+.editor-branch .titolo { position: relative; }
+.piega { position: absolute; left: -28px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--tenue); opacity: 0; }
+.piega svg { fill: currentColor; transition: none; }
+.piega.chiuso svg { transform: rotate(-90deg); }
+.titolo:hover .piega, .piega.chiuso, .piega:focus-visible { opacity: 1; }
+.piega:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
+.piegato { display: none !important; }
+.conta-piegati { margin-left: 12px; font: 400 12px/1 var(--carattere-ui); color: var(--tenue); user-select: none; vertical-align: middle; }
+
+/* La barra di formattazione sopra la selezione. */
+.barra-formato { position: absolute; z-index: 30; display: flex; align-items: center; padding: 4px; gap: 4px; font: 400 13px/1 var(--carattere-ui); white-space: nowrap; }
+.barra-formato[hidden] { display: none; }
+.barra-formato .gruppo { display: flex; gap: 2px; }
+.barra-formato .gruppo + .gruppo { border-left: 1px solid var(--filetto); padding-left: 4px; }
+.barra-formato .campo-link { display: none; }
+.barra-formato.modo-link .gruppo { display: none; }
+.barra-formato.modo-link .campo-link { display: flex; border-left: 0; padding-left: 0; }
+.campo-link input { width: 260px; height: 28px; padding: 0 8px; border: 1px solid var(--filetto); border-radius: 4px; background: var(--foglio); color: var(--inchiostro); font: inherit; outline: none; }
+.campo-link input:focus { border-color: var(--inchiostro); }
+.pulsante-formato { min-width: 28px; height: 28px; padding: 0 6px; border-radius: 4px; display: flex; align-items: center; justify-content: center; color: var(--inchiostro); font-size: 13px; }
+.pulsante-formato:hover:not(:disabled) { background: color-mix(in srgb, var(--tenue) 14%, transparent); }
+.pulsante-formato[aria-pressed='true'] { background: var(--inchiostro); color: var(--foglio); }
+.pulsante-formato:disabled { opacity: .35; }
+.pulsante-formato.bold { font-weight: 700; }
+.pulsante-formato.italic { font: italic 15px/1 var(--carattere-corpo); }
+.pulsante-formato.strike { text-decoration: line-through; }
+.pulsante-formato.code { font: 11px/1 var(--carattere-mono); }
+.pulsante-formato.tipo-1, .pulsante-formato.tipo-2, .pulsante-formato.tipo-3 { font-weight: 600; font-size: 12px; }
 
 /* Il menu ≡ (righe con più di tre paragrafi). */
 .menu-alternative { position: absolute; top: 28px; left: -8px; width: 320px; padding: 8px 0; font: 400 13px/1.4 var(--carattere-ui); color: var(--inchiostro); }
@@ -84,6 +140,13 @@
   font: inherit; color: var(--inchiostro);
 }
 .anteprima textarea.grezzo { font: .72em/1.75 var(--carattere-mono); white-space: pre; overflow-x: auto; }
+
+/* Finestra stretta: fuori dal foglio non c'è posto, il + torna nel margine accanto a ‹ ›. */
+@media (max-width: 900px) {
+  .riga .azioni-riga { display: none; }
+  .riga .margine .piu { display: flex; opacity: 0; }
+  .riga:hover .margine .piu, .riga:focus-within .margine .piu { opacity: 1; }
+}
 
 /* Telefono: il foglio occupa lo schermo, margini stretti; ‹ 2/3 › va sotto il paragrafo. */
 @media (max-width: 700px) {

@@ -2,7 +2,7 @@
 // Niente filetto sopra: il testo sfuma prima di arrivarci.
 
 import { useCallback, useRef, useState } from 'react';
-import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
+import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, ZOOM_FOGLIO_MAX, ZOOM_FOGLIO_MIN, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
 import { IconaAttesa, IconaColonna, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
 import { ZOOM, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
@@ -208,6 +208,20 @@ function FinestraAspetto({ aspetto: a, cambia }: { aspetto: Aspetto; cambia: (a:
       </section>
       <section>
         <span className="etichetta">Pagina</span>
+        <div className="riga-scelta">
+          <span>Zoom del foglio</span>
+          <div className="segmenti">
+            <button className="segmento" aria-label="Rimpicciolisci il foglio" disabled={a.zoom <= ZOOM_FOGLIO_MIN} onClick={() => cambia({ zoom: a.zoom - 10 })}>
+              −
+            </button>
+            <span className="segmento valore-zoom-foglio" aria-live="polite">
+              {a.zoom}%
+            </span>
+            <button className="segmento" aria-label="Ingrandisci il foglio" disabled={a.zoom >= ZOOM_FOGLIO_MAX} onClick={() => cambia({ zoom: a.zoom + 10 })}>
+              +
+            </button>
+          </div>
+        </div>
         <div className="riga-scelta">
           <span>Colonna di testo</span>
           <div className="segmenti">
