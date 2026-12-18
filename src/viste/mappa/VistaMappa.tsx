@@ -471,7 +471,7 @@ const RigaMappa = memo(function RigaMappa({
         aria-pressed={scelto === tr.id}
       >
         {z >= 75 && tr.titoloScheda && <span className="titolo-scheda">{tr.titoloScheda}</span>}
-        <span className={'testo-tronco' + (z === 50 ? ' righe-1' : '')}>{z >= 75 && blocco ? blocco : mostra || '(vuoto)'}</span>
+        <span className={'testo-tronco' + (z === 50 ? ' righe-1' : z >= 125 ? ' righe-6' : '')}>{z >= 75 && blocco ? blocco : mostra || '(vuoto)'}</span>
       </button>
     );
   }
