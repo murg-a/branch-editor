@@ -14,6 +14,19 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | 5. Indice e comandi | Pannello Indice (vai, richiudi, trascina un capitolo intero), Struttura § (numeri e segni del markdown), concentrazione, elenco dei comandi Ctrl+K | fatto |
 | 6. Rifinitura | Menu del clic destro dentro lo schermo, sfumatura in fondo nel colore del foglio, telefono (‹ › sotto il paragrafo, barra della Mappa che ci sta), monospazio della Struttura | fatto |
 
+## Fase 2, a pezzi
+
+| Pezzo | Cosa porta | Stato |
+|---|---|---|
+| 1. Cerca e sostituisci | Ctrl+F / Ctrl+H; ambiti Testo / Con alternative / Tutto (anche In attesa); maiuscole, parole intere; risultato in un'alternativa = anteprima accanto, centro invariato; Mappa attenua le schede non trovate; «Tutti» in un solo Ctrl+Z (`npm run prova:ricerca`) | in prova |
+| 2. Note | Pannello destro, note rinumerate, note delle alternative grigie | da fare |
+| 3. Fonti e bibliografia | Scheda Fonti, a mano / DOI / .bib, citare con un clic | da fare |
+| 4. Esporta in PDF | Finestra di esportazione, quattro stili, anteprima a pagine | da fare |
+| 5. Esporta in Word e ODT | Stessa finestra | da fare |
+| 6. Cronologia | Versioni automatiche e ★, differenze, recupera come alternativa | da fare |
+| 7. Libreria e immagini | Libreria nel pannello sinistro, immagini nella cartella accanto al .md, pacchetto .zip | da fare |
+| 8. Importa da Word e ODT | | da decidere |
+
 ## Fase 0 (prova tecnica, conclusa)
 
 ## Le quattro prove
@@ -33,15 +46,17 @@ Una cartella per modulo, con i nomi della specifica. Ogni modulo usa solo gli st
 ```
 src/
   nucleo/modello        documento = pila di titoli e righe; riga = sinistra[] + centro + destra[]
-  nucleo/comandi        i comandi (per ora 21, con SpostaCapitolo) + annulla/ripeti illimitato
+  nucleo/comandi        i comandi (per ora 22, con SostituisciTesti) + annulla/ripeti illimitato
   nucleo/calcoli        conteggi del solo tronco, titolo del documento, numeri §, indice
-  motori/traduttore-md  .md → documento → .md, con le riparazioni
+  motori/traduttore-md  .md → documento → .md, con le riparazioni; testo visibile (senza segni)
   motori/temi           colori dei tre temi, caratteri, misure svizzere
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
+  servizi/ricerca       cerca nel testo, con le alternative o in tutto; prepara le sostituzioni
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
   viste/indice          pannello Indice: vai, richiudi, sposta capitoli interi
-  guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa, Ctrl+K, concentrazione
+  guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa, Ctrl+K, concentrazione,
+                        riquadro Cerca e sostituisci (Ctrl+F, Ctrl+H)
 test/
   esempi/  rotti/       i 20 file .md di prova
 scripts/                prove automatiche in Chromium e controllo dei confini
@@ -61,6 +76,8 @@ Chrome ed Edge; dove manca, "Salva" scarica una copia. Le prove automatiche apro
 - Alt+← / Alt+→: come i bottoni ‹ › (1ª volta anteprima, 2ª volta al centro).
 - Alt+Maiusc+← / →: manda il centro di lato.
 - Ctrl+K: elenco di tutti i comandi, da cercare scrivendo (anche i capitoli, per andarci).
+- Ctrl+F: cerca (Invio / Maiusc+Invio o F3 / Maiusc+F3 per andare avanti e indietro, Esc chiude).
+  Ctrl+H: cerca e sostituisci (Invio sostituisce quello di adesso, Ctrl+Invio tutti).
 - Ctrl+\\: pannello Indice. Sull'Indice: trascina un titolo per spostare il capitolo intero,
   oppure Alt+↑ / Alt+↓; ← → richiudono e riaprono.
 - Ctrl+Alt+S: vista Struttura (numeri § e 1.1, segni del markdown visibili; monospazio in Aa).

@@ -5,7 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Nucleo } from '../nucleo/comandi';
 import { documentoVuoto, type Id } from '../nucleo/modello';
 import { conteggiTronco, indiceCapitoli, titoloDocumento } from '../nucleo/calcoli';
-import { leggiMarkdown, scriviMarkdown } from '../motori/traduttore-md';
+import { leggiMarkdown, scriviMarkdown, testoVisibile } from '../motori/traduttore-md';
 import { NOMI_TEMI, TEMI, variabiliCSS, type Aspetto, type NomeTema } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import * as riserva from '../servizi/riserva';
@@ -14,6 +14,8 @@ import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
 import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import { ElencoComandi, type VoceComando } from './ElencoComandi';
+import { Ricerca, type StatoRicerca } from './Ricerca';
+import { OPZIONI_INIZIALI, type Risultato } from '../servizi/ricerca';
 import { documentoDiProva } from './documento-prova';
 import { Testata, type TitoloMenu, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
@@ -60,8 +62,20 @@ export function App() {
   const piegati = useMemo(() => new Set<Id>(), [versione]); // titoli chiusi, condivisi Testo ↔ Indice
   const maniglia = useRef<ManigliaTesto | null>(null);
   const pieghe = useCallback(() => setGiroPieghe((g) => g + 1), []);
+  // Fase 2 · pezzo 1: Cerca e sostituisci.
+  const [ricerca, setRicerca] = useState(false);
+  const [statoRicerca, setStatoRicerca] = useState<StatoRicerca>({ testo: '', opzioni: OPZIONI_INIZIALI, sostituisci: false });
+  const [richiamo, setRichiamo] = useState(0);
+  const [trovatiMappa, setTrovatiMappa] = useState<{ trovati: ReadonlySet<Id>; attuale: Id | null } | null>(null);
+  const vistaRef = useRef(vista);
+  vistaRef.current = vista;
 
-  if (PROVE) (window as any).__branchNucleo = nucleo;
+  if (PROVE) {
+    (window as any).__branchNucleo = nucleo;
+    // Il testo in cui cerca la ricerca, per confrontarlo con quello che mostra il foglio.
+    (window as any).__branchVisibile = () =>
+      Object.fromEntries(nucleo.leggi().corpo.map((e) => [e.id, e.tipo === 'titolo' ? testoVisibile(e.testo, 'titolo').testo : e.centro ? testoVisibile(e.centro.testo, e.centro.tipo).testo : '']));
+  }
 
   // L'aspetto diventa variabili CSS sulla pagina intera (anche menu e finestrelle le usano).
   useLayoutEffect(() => {
@@ -249,6 +263,12 @@ export function App() {
     };
   });
 
+  // La ricerca aperta si ridisegna nel foglio (anche quando il foglio rinasce: cambio vista o documento).
+  useEffect(() => {
+    if (vista !== 'testo') return;
+    maniglia.current?.cerca(ricerca && statoRicerca.testo ? { testo: statoRicerca.testo, opzioni: statoRicerca.opzioni, attuale: null } : null);
+  }, [ricerca, statoRicerca.testo, statoRicerca.opzioni, vista, versione]);
+
   // Le prove automatiche caricano documenti senza passare dal menu.
   if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null), riprendi: () => riserva.elenco().then((t) => t[0] && apriRecente(t[0])) };
 
@@ -257,6 +277,16 @@ export function App() {
       const mod = e.ctrlKey || e.metaKey;
       const t = e.key.toLowerCase();
       if (e.key === 'Escape' && concentrazione && !comandi) return setConcentrazione(false);
+      // Esc fuori dal foglio (per esempio dopo «Tutti», quando il pulsante si spegne) chiude la ricerca.
+      if (e.key === 'Escape' && ricerca && !comandi && !(e.target as HTMLElement)?.closest?.('.ProseMirror, textarea, .galleggiante:not(.ricerca)')) return chiudiRicerca();
+      if (mod && !e.altKey && !e.shiftKey && (t === 'f' || t === 'h')) {
+        e.preventDefault();
+        return apriRicerca(t === 'h');
+      }
+      if (e.key === 'F3' && ricerca) {
+        e.preventDefault();
+        return void (document.querySelector('.ricerca-riga button[aria-label="Risultato ' + (e.shiftKey ? 'precedente' : 'seguente') + '"]') as HTMLButtonElement | null)?.click();
+      }
       if (mod && !e.altKey && !e.shiftKey && t === 'k') {
         e.preventDefault();
         return setComandi((c) => !c);
@@ -295,6 +325,35 @@ export function App() {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   });
+
+  function apriRicerca(sostituisci: boolean) {
+    setConcentrazione(false);
+    // Una parola selezionata nel foglio diventa la parola da cercare.
+    const sel = window.getSelection()?.toString() ?? '';
+    const dalFoglio = !!(document.activeElement as HTMLElement | null)?.closest?.('.ProseMirror');
+    setStatoRicerca((s) => ({ ...s, testo: dalFoglio && sel && sel.length < 80 && !sel.includes('\n') ? sel : s.testo, sostituisci: sostituisci || s.sostituisci }));
+    setRicerca(true);
+    setRichiamo((r) => r + 1);
+  }
+  function chiudiRicerca() {
+    setRicerca(false);
+    setTrovatiMappa(null);
+    maniglia.current?.cerca(null);
+    if (vistaRef.current === 'testo') requestAnimationFrame(() => (document.querySelector('.editor-branch') as HTMLElement | null)?.focus());
+  }
+  /** Un risultato da mostrare: nel Testo, o nella Mappa se è In attesa. */
+  const mostraRisultato = (r: Risultato) => {
+    if (r.dove === 'attesa' && vistaRef.current === 'testo') {
+      avvisa('Questo risultato è fra i paragrafi In attesa: lo mostro nella Mappa.');
+      cambiaVista('mappa');
+    }
+    if (vistaRef.current === 'testo' && r.dove !== 'attesa') maniglia.current?.mostra(r);
+  };
+  const risultatiCambiati = useCallback((lista: Risultato[], ora: Risultato | null) => {
+    const ids = new Set<Id>();
+    for (const r of lista) ids.add(r.dove === 'titolo' ? r.elemento : r.paragrafo ?? r.elemento);
+    setTrovatiMappa({ trovati: ids, attuale: ora ? (ora.dove === 'titolo' ? ora.elemento : ora.paragrafo ?? ora.elemento) : null });
+  }, []);
 
   function cambiaVista(v: Vista) {
     if (v !== 'testo') setConcentrazione(false);
@@ -396,7 +455,8 @@ export function App() {
     add(D, { nome: 'Salvataggio automatico', acceso: pref.autosalva, fa: () => (voci.find((x) => x !== '-' && 'etichetta' in x && x.etichetta === 'Salvataggio automatico') as VoceMenu).azione!(), parole: 'autosalva' });
     add(D, { nome: 'Esporta…', arriva: 'fase 2', parole: 'docx odt pdf word' });
     add(D, { nome: 'Cronologia delle versioni', arriva: 'fase 2', parole: 'storia versioni' });
-    add(D, { nome: 'Cerca nel documento', arriva: 'fase 2', parole: 'trova sostituisci' });
+    add(D, { nome: 'Cerca nel documento', tasti: 'Ctrl+F', fa: () => apriRicerca(false), parole: 'trova parola' });
+    add(D, { nome: 'Cerca e sostituisci', tasti: 'Ctrl+H', fa: () => apriRicerca(true), parole: 'trova cambia rimpiazza' });
     add(D, { nome: 'Apri il documento d’esempio', fa: apriEsempio });
     for (const c of altri) add(D, { id: 'recente:' + c.chiave, nome: 'Apri recente: ' + c.nome.replace(/\.(md|markdown|txt)$/i, ''), fa: () => apriRecente(c) });
 
@@ -461,12 +521,26 @@ export function App() {
   return (
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
-      <main className={'area' + (indice ? ' con-indice' : '')}>
+      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '')}>
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
+        {ricerca && (
+          <Ricerca
+            key={versione}
+            nucleo={nucleo}
+            stato={statoRicerca}
+            cambia={(s) => setStatoRicerca((x) => ({ ...x, ...s }))}
+            evidenzia={(testo, opzioni) => vistaRef.current === 'testo' && maniglia.current?.cerca(testo ? { testo, opzioni, attuale: null } : null)}
+            mostra={mostraRisultato}
+            risultati={risultatiCambiati}
+            chiudi={chiudiRicerca}
+            avvisa={avvisa}
+            richiamo={richiamo}
+          />
+        )}
         {indice && (
           <PannelloIndice
             key={versione}

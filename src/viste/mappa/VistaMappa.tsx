@@ -17,6 +17,8 @@ export interface PropsVistaMappa {
   avvisa: (m: string) => void;
   stato: StatoMappa;
   cambia: (s: Partial<StatoMappa>) => void;
+  /** Ricerca aperta: i paragrafi e i titoli trovati (gli altri si attenuano) e quello di adesso. */
+  cerca?: { trovati: ReadonlySet<Id>; attuale: Id | null } | null;
 }
 
 const TIPO_DATI = 'application/x-branch-paragrafo';
@@ -58,7 +60,7 @@ type Bersaglio = { elemento: Id; dove: 'sinistra' | 'destra' | 'centro' | 'prima
 
 // ---------------------------------------------------------------- vista
 
-export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
+export function VistaMappa({ nucleo, avvisa, stato, cambia, cerca }: PropsVistaMappa) {
   const [doc, setDoc] = useState<Documento>(() => nucleo.leggi());
   const [scelto, setScelto] = useState<Id | null>(null);
   const [aperto, setAperto] = useState<Id | null>(null);
@@ -135,6 +137,37 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
     const giusto = limitaPan(stato.panX);
     if (giusto !== stato.panX) cambia({ panX: giusto });
   }, [stato.panX, limitaPan, cambia]);
+
+  // Ricerca: il paragrafo trovato di adesso diventa la scheda scelta e si porta in vista.
+  const trovati = cerca?.trovati ?? null;
+  const attuale = cerca?.attuale ?? null;
+  useEffect(() => {
+    if (!attuale) return;
+    setScelto(attuale);
+    if (doc.attesa.some((p) => p.id === attuale) && !stato.attesa) cambia({ attesa: true });
+    requestAnimationFrame(() => {
+      const el = area.current?.parentElement?.querySelector(`[data-pid="${attuale}"]`) as HTMLElement | null;
+      const a = area.current;
+      if (!el || !a) return;
+      if (el.closest('.colonna-attesa')) return el.scrollIntoView({ block: 'nearest' });
+      // In alto e in basso si scorre la mappa; di lato si sposta la mappa (panX), non con la barra.
+      const sc = a.querySelector('.mappa-scorrimento') as HTMLElement;
+      const r = el.getBoundingClientRect();
+      const ra = a.getBoundingClientRect();
+      if (r.top < ra.top + 40 || r.bottom > ra.bottom - 40) sc.scrollTop += r.top + r.height / 2 - (ra.top + ra.height / 2);
+      // Il tronco e i titoli: solo se sono del tutto fuori si torna al tronco (come ⌂).
+      if (!el.classList.contains('ramo')) {
+        if (r.right < ra.left || r.left > ra.right) cambia({ panX: 0 });
+        return;
+      }
+      const margine = 40;
+      let dx = 0;
+      if (r.left < ra.left + margine) dx = ra.left + margine - r.left;
+      else if (r.right > ra.right - margine) dx = ra.right - margine - r.right;
+      if (dx) cambia({ panX: limitaPan(stato.panX + dx) });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [attuale]);
 
   // Tastiera: zoom, scorrimento laterale, annulla.
   useEffect(() => {
@@ -241,7 +274,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
   const azioni = useMemo(() => ({ scegli: setScelto, apri: setAperto, inizia, fine }), []); // inizia e fine usano solo funzioni stabili
 
   return (
-    <div className={`mappa zoom-${z}${trascinato ? ' trascina' : ''}`} style={stile}>
+    <div className={`mappa zoom-${z}${trascinato ? ' trascina' : ''}${trovati ? ' cercando' : ''}`} style={stile}>
       <div className="mappa-area" ref={area} onWheel={rotella}>
         <div className="mappa-scorrimento" onClick={(e) => e.target === e.currentTarget && setScelto(null)}>
           <div className="mappa-contenuto" onDragOver={(e) => trascinato && e.preventDefault()} onDrop={lascia}>
@@ -256,6 +289,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
                   numero={stato.struttura ? numeri.titoli.get(el.id) : undefined}
                   segno={bersaglio && 'elemento' in bersaglio && bersaglio.elemento === el.id ? bersaglio.dove : null}
                   sopra={sopra}
+                  trovato={trovati ? trovati.has(el.id) : null}
                 />
               ) : (
                 <RigaMappa
@@ -270,6 +304,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
                   segno={bersaglio && 'elemento' in bersaglio && bersaglio.elemento === el.id ? bersaglio.dove : null}
                   sopra={sopra}
                   azioni={azioni}
+                  trovati={trovati && rigaTrovata(el, trovati) ? trovati : trovati ? NESSUNO : null}
                 />
               ),
             )}
@@ -316,7 +351,8 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
           {doc.attesa.map((p) => (
             <button
               key={p.id}
-              className={'ramo in-attesa' + (scelto === p.id ? ' scelto' : '') + (trascinato === p.id ? ' preso' : '')}
+              className={'ramo in-attesa' + (scelto === p.id ? ' scelto' : '') + (trascinato === p.id ? ' preso' : '') + classeTrovato(trovati, p.id)}
+              data-pid={p.id}
               draggable
               onDragStart={inizia(p.id)}
               onDragEnd={fine}
@@ -336,9 +372,19 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia }: PropsVistaMappa) {
 
 // ---------------------------------------------------------------- righe
 
-const RigaTitolo = memo(function RigaTitolo({ t, G, TL, numero, segno, sopra }: { t: Titolo; G: Geometria; TL: number; numero?: string; segno: string | null; sopra: (el: Elemento, e: DragEvent<HTMLDivElement>) => void }) {
+const NESSUNO: ReadonlySet<Id> = new Set();
+
+function rigaTrovata(r: Riga, t: ReadonlySet<Id>): boolean {
+  return (!!r.centro && t.has(r.centro.id)) || r.sinistra.some((p) => t.has(p.id)) || r.destra.some((p) => t.has(p.id));
+}
+
+function classeTrovato(t: ReadonlySet<Id> | null, id: Id): string {
+  return t ? (t.has(id) ? ' trovato' : ' attenuato') : '';
+}
+
+const RigaTitolo = memo(function RigaTitolo({ t, G, TL, numero, segno, sopra, trovato }: { t: Titolo; G: Geometria; TL: number; numero?: string; segno: string | null; sopra: (el: Elemento, e: DragEvent<HTMLDivElement>) => void; trovato: boolean | null }) {
   return (
-    <div className={'riga-titolo' + (segno ? ' segno-' + segno : '')} data-id={t.id} role="heading" aria-level={Math.min(6, livelloTitolo(t))} style={{ height: G.hh }} onDragOver={(e) => sopra(t, e)}>
+    <div className={'riga-titolo' + (segno ? ' segno-' + segno : '') + (trovato === null ? '' : trovato ? ' trovato' : ' attenuato')} data-id={t.id} data-pid={t.id} role="heading" aria-level={Math.min(6, livelloTitolo(t))} style={{ height: G.hh }} onDragOver={(e) => sopra(t, e)}>
       <div className="doppio-filetto" style={{ top: Math.round(G.hh / 2) }} aria-hidden="true" />
       <span className="etichetta-titolo" style={{ left: TL - 4, top: Math.round(G.hh / 2), fontSize: G.hfs }}>
         {numero ? numero + ' ' : ''}
@@ -367,6 +413,7 @@ const RigaMappa = memo(function RigaMappa({
   segno,
   sopra,
   azioni,
+  trovati,
 }: {
   r: Riga;
   G: Geometria;
@@ -378,6 +425,8 @@ const RigaMappa = memo(function RigaMappa({
   segno: string | null;
   sopra: (el: Elemento, e: DragEvent<HTMLDivElement>) => void;
   azioni: Azioni;
+  /** Ricerca aperta: i paragrafi trovati (NESSUNO se la riga non ne ha), null se non si cerca. */
+  trovati: ReadonlySet<Id> | null;
 }) {
   const n = r.sinistra.length + r.destra.length + 1;
   const completo = z >= 100;
@@ -408,7 +457,8 @@ const RigaMappa = memo(function RigaMappa({
       ) : null,
       <button
         key={p.id}
-        className={'ramo' + (scelto === p.id ? ' scelto' : '') + (trascinato === p.id ? ' preso' : '') + (p.tipo === 'tabella' || p.tipo === 'codice' ? ' tecnico' : '')}
+        className={'ramo' + (scelto === p.id ? ' scelto' : '') + (trascinato === p.id ? ' preso' : '') + (p.tipo === 'tabella' || p.tipo === 'codice' ? ' tecnico' : '') + classeTrovato(trovati, p.id)}
+        data-pid={p.id}
         style={{ left, width: G.bw, minHeight: G.bh }}
         draggable
         onDragStart={azioni.inizia(p.id)}
@@ -440,7 +490,8 @@ const RigaMappa = memo(function RigaMappa({
     const mostra = z >= 75 ? taglia(testo, G.parole) : tr.titoloScheda || taglia(testo, 6);
     tronco = (
       <button
-        className={'tronco' + (scelto === tr.id ? ' scelto' : '') + (trascinato === tr.id ? ' preso' : '') + (blocco ? ' tecnico' : '')}
+        className={'tronco' + (scelto === tr.id ? ' scelto' : '') + (trascinato === tr.id ? ' preso' : '') + (blocco ? ' tecnico' : '') + classeTrovato(trovati, tr.id)}
+        data-pid={tr.id}
         style={{ marginLeft: tLeft, width: tW }}
         draggable
         onDragStart={azioni.inizia(tr.id)}

@@ -22,6 +22,9 @@ import { Collegamento, DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo,
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
 import { NumeriStruttura, PIEGA, RigaAttuale, SegniBlocchi, creaPiegatura } from './decorazioni';
 import { BarraFormato, MenuContestuale } from './barra-formato';
+import { RICERCA, Ricerca, type Cerca } from './ricerca';
+import { testoVisibile } from '../../motori/traduttore-md';
+import { trovaInTesto, type Risultato } from '../../servizi/ricerca';
 import './testo.css';
 
 const TIPI_SEMPLICI = new Set(['testo', 'immagine']);
@@ -51,6 +54,10 @@ export interface ManigliaTesto {
   /** Le sezioni chiuse sono cambiate da fuori (dall'Indice): ridisegna. */
   ridisegnaPieghe(): void;
   azione(a: AzioneTesto): void;
+  /** Ricerca aperta (o chiusa, con null): evidenzia i punti trovati. */
+  cerca(c: Cerca | null): void;
+  /** Porta in vista un risultato della ricerca (apre l'alternativa, se è lì). */
+  mostra(r: Risultato): void;
 }
 
 export interface PropsVistaTesto {
@@ -86,6 +93,9 @@ class ControlloreTesto implements ManigliaTesto {
   editor: Editor;
   /** Anteprima affiancata: stato della vista, non del documento (non si salva, non si annulla). */
   private anteprime = new Map<Id, Lato>();
+  /** Quale alternativa mostrare accanto, quando non è la più vicina al centro (dalla ricerca). */
+  private scelte = new Map<Id, Id>();
+  private cercaOra: Cerca | null = null;
   private smetti: () => void;
   private inizioBattuta = 0;
   private barra: BarraFormato;
@@ -195,6 +205,7 @@ class ControlloreTesto implements ManigliaTesto {
         NumeriStruttura,
         RigaAttuale,
         creaPiegatura(this.piegati, (id) => this.piega(id)),
+        Ricerca,
         tasti,
       ],
       content: this.jsonDocumento(),
@@ -306,10 +317,79 @@ class ControlloreTesto implements ManigliaTesto {
 
   vai(id: Id) {
     if (this.editor.isDestroyed) return;
+    if (!this.apriSezioniPer(id)) return;
+    const doc = this.editor.state.doc;
+    doc.forEach((n, off) => {
+      if (n.attrs.id !== id) return;
+      this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(doc, off + 1)).setMeta(DA_NUCLEO, true));
+    });
+    this.editor.view.focus();
+    const el = this.editor.view.dom.querySelector(`:scope > [data-id="${id}"]`) as HTMLElement | null;
+    el?.scrollIntoView({ block: 'start' });
+  }
+
+  // ---------------------------------------------------------------- ricerca
+
+  cerca(c: Cerca | null) {
+    if (this.editor.isDestroyed) return;
+    const prima = this.cercaOra;
+    // La stessa ricerca chiesta di nuovo (es. il foglio rinasce) tiene il risultato di adesso.
+    if (c && !c.attuale && prima && prima.testo === c.testo && JSON.stringify(prima.opzioni) === JSON.stringify(c.opzioni)) c = { ...c, attuale: prima.attuale };
+    if (c && prima && JSON.stringify([prima.testo, prima.opzioni, prima.attuale]) === JSON.stringify([c.testo, c.opzioni, c.attuale])) return;
+    this.cercaOra = c && c.testo ? c : null;
+    this.editor.view.dispatch(this.editor.state.tr.setMeta(RICERCA, c ?? { testo: '', attuale: null }).setMeta(DA_NUCLEO, true));
+    // Le alternative aperte accanto mostrano anche loro i punti trovati.
+    const righe = new Set<Id>([...this.anteprime.keys()]);
+    if (!c && prima) this.scelte.clear();
+    if (righe.size) this.aggiornaAttributi(righe);
+  }
+
+  mostra(r: Risultato) {
+    if (this.editor.isDestroyed || r.dove === 'attesa') return;
+    this.apriSezioniPer(r.elemento);
+    const view = this.editor.view;
+    if (r.dove === 'alternativa' && r.paragrafo && r.lato) {
+      this.cercaOra = this.cercaOra && { ...this.cercaOra, attuale: { id: r.paragrafo, numero: r.numero } };
+      this.anteprime.set(r.elemento, r.lato);
+      this.scelte.set(r.elemento, r.paragrafo);
+      this.aggiornaAttributi(new Set([r.elemento]));
+      view.dispatch(view.state.tr.setMeta(RICERCA, { attuale: { id: r.paragrafo, numero: r.numero } }).setMeta(DA_NUCLEO, true));
+      requestAnimationFrame(() => {
+        const m = view.dom.querySelector(`.riga[data-id="${r.elemento}"] .segni-anteprima mark.attuale`) as HTMLElement | null;
+        const el = m ?? (view.dom.querySelector(`.riga[data-id="${r.elemento}"]`) as HTMLElement | null);
+        el?.scrollIntoView({ block: 'center' });
+      });
+      return;
+    }
+    // Nel foglio: il punto trovato diventa la selezione (Esc nella ricerca torna qui a scrivere).
+    const righeAperte = [...this.anteprime.keys()];
+    const prima = this.cercaOra?.attuale;
+    this.cercaOra = this.cercaOra && { ...this.cercaOra, attuale: { id: r.elemento, numero: r.numero } };
+    if (prima && righeAperte.length) this.aggiornaAttributi(new Set(righeAperte));
+    const doc = view.state.doc;
+    let da = -1;
+    let a = -1;
+    doc.forEach((n, off) => {
+      if (n.attrs.id !== r.elemento) return;
+      const punti = this.cercaOra ? trovaInTesto(n.textContent, this.cercaOra.testo, this.cercaOra.opzioni) : [];
+      const p = punti[r.numero] ?? punti[0];
+      da = off + 1 + (p ? p[0] : 0);
+      a = off + 1 + (p ? p[1] : 0);
+    });
+    if (da < 0) return;
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(doc, da, a)).setMeta(RICERCA, { attuale: { id: r.elemento, numero: r.numero } }).setMeta(DA_NUCLEO, true));
+    requestAnimationFrame(() => {
+      const m = view.dom.querySelector('.trovato.attuale') as HTMLElement | null;
+      m?.scrollIntoView({ block: 'center' });
+    });
+  }
+
+  /** Apre le sezioni chiuse che nascondono un elemento; false se l'elemento non c'è. */
+  private apriSezioniPer(id: Id): boolean {
     // Le sezioni chiuse che nascondono il punto si aprono.
     const corpo = this.nucleo.leggi().corpo;
     const k = corpo.findIndex((e) => e.id === id);
-    if (k < 0) return;
+    if (k < 0) return false;
     let aperte = false;
     let livello = corpo[k].tipo === 'titolo' ? livelloDi(corpo[k]) : 99;
     for (let i = k - 1; i >= 0 && livello > 1; i--) {
@@ -325,14 +405,7 @@ class ControlloreTesto implements ManigliaTesto {
       this.ridisegnaPieghe();
       this.pieghe();
     }
-    const doc = this.editor.state.doc;
-    doc.forEach((n, off) => {
-      if (n.attrs.id !== id) return;
-      this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(doc, off + 1)).setMeta(DA_NUCLEO, true));
-    });
-    this.editor.view.focus();
-    const el = this.editor.view.dom.querySelector(`:scope > [data-id="${id}"]`) as HTMLElement | null;
-    el?.scrollIntoView({ block: 'start' });
+    return true;
   }
 
   azione(a: AzioneTesto) {
@@ -579,8 +652,19 @@ class ControlloreTesto implements ManigliaTesto {
     if (!lato) this.anteprime.delete(r.id);
     let anteprima: Anteprima | null = null;
     if (lato) {
-      const p = lato === 'sinistra' ? r.sinistra[r.sinistra.length - 1] : r.destra[0];
-      anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? r.sinistra.length : r.sinistra.length + 2, totale: r.sinistra.length + r.destra.length + 1 };
+      const lista = lato === 'sinistra' ? r.sinistra : r.destra;
+      const scelta = this.scelte.get(r.id);
+      let k = scelta ? lista.findIndex((x) => x.id === scelta) : -1;
+      if (k < 0) k = lato === 'sinistra' ? lista.length - 1 : 0;
+      const p = lista[k];
+      anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? k + 1 : r.sinistra.length + 2 + k, totale: r.sinistra.length + r.destra.length + 1 };
+      const c = this.cercaOra;
+      if (c) {
+        // I punti trovati si cercano nel testo come si legge e si segnano nel markdown dell'area.
+        const v = testoVisibile(p.testo, p.tipo);
+        anteprima.segni = trovaInTesto(v.testo, c.testo, c.opzioni).map(([x, y]) => [v.mappa[x], v.mappa[y - 1] + 1]);
+        if (c.attuale?.id === p.id) anteprima.attuale = c.attuale.numero;
+      }
     }
     const c = r.centro;
     let blocco = c && (c.tipo === 'elenco' || c.tipo === 'citazione' || c.tipo === 'codice') ? (leggiBlocco(c.testo)?.forma ?? null) : null;
@@ -626,11 +710,15 @@ class ControlloreTesto implements ManigliaTesto {
       return;
     }
     if (aperta === lato) {
-      // Secondo clic: l'alternativa diventa tronco.
+      // Secondo clic: l'alternativa diventa tronco (quella mostrata, anche se scelta dalla ricerca).
       this.anteprime.delete(riga);
-      this.esegui({ nome: 'ScorriRiga', riga, lato }, 'testo-margine');
+      const scelta = this.scelte.get(riga);
+      this.scelte.delete(riga);
+      if (scelta) this.esegui({ nome: 'PortaAlCentro', riga, paragrafo: scelta }, 'testo-margine');
+      else this.esegui({ nome: 'ScorriRiga', riga, lato }, 'testo-margine');
     } else {
       // Primo clic: anteprima affiancata (stato della vista, non un comando).
+      this.scelte.delete(riga);
       this.anteprime.set(riga, lato);
       this.aggiornaAttributi(new Set([riga]));
     }

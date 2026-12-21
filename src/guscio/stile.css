@@ -187,3 +187,39 @@ button:disabled { cursor: default; }
 /* I suggerimenti dei pulsanti sul bordo dello schermo non escono dalla finestra. */
 .barra-sinistra > .consiglio:first-child:hover::after { left: 0; transform: none; }
 .barra-destra > .consiglio:last-child:hover::after { left: auto; right: 0; transform: none; }
+
+/* ---- Cerca e sostituisci ---- */
+.ricerca { position: absolute; top: 8px; right: 24px; width: 400px; max-width: calc(100% - 32px); max-height: calc(100% - 24px); display: flex; flex-direction: column; padding: 8px 8px 4px; gap: 4px; z-index: 20; }
+.ricerca-riga { display: flex; align-items: center; gap: 4px; min-height: 32px; }
+.ricerca-riga.opzioni { gap: 4px; padding-bottom: 4px; }
+.ricerca-campo { flex: 1 1 auto; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--filetto); border-radius: 4px; background: transparent; color: var(--inchiostro); font: 13px var(--carattere-ui); outline: none; }
+.ricerca-campo:focus { border-color: var(--inchiostro); }
+.ricerca-campo::-webkit-search-cancel-button { display: none; }
+.ricerca-contatore { min-width: 56px; text-align: right; color: var(--tenue); font-size: 11px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ricerca-contatore.nessuno { color: var(--accento); }
+.ricerca .segmento.ambito { width: auto; padding: 0 8px; font-size: 12px; }
+.ricerca .opzione { height: 28px; padding: 0 6px; font-size: 12px; }
+.ricerca .opzione.parola { text-decoration: underline; text-underline-offset: 3px; }
+.ricerca .opzione[aria-pressed='true'] { background: var(--inchiostro); color: var(--foglio); }
+.ricerca .opzione:last-child { margin-left: auto; }
+.ricerca .pulsante.bordato { border: 1px solid var(--filetto); height: 32px; color: var(--inchiostro); }
+.ricerca-nota { margin: 0; padding: 0 4px 4px; font-size: 12px; }
+.collegamento-nota { color: var(--accento); text-decoration: underline; text-underline-offset: 2px; }
+.ricerca-intestazione { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 4px; border-top: 1px solid var(--filetto); padding-top: 4px; text-align: left; }
+.ricerca-intestazione .freccina { font-size: 10px; }
+.ricerca-elenco { list-style: none; margin: 0; padding: 0 0 4px; overflow-y: auto; min-height: 0; flex: 1 1 auto; max-height: 50vh; }
+.ricerca-elenco button { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 6px 8px; border-radius: 4px; text-align: left; }
+.ricerca-elenco button:hover { background: color-mix(in srgb, var(--tenue) 13%, transparent); }
+.ricerca-elenco button[aria-current='true'] { background: color-mix(in srgb, var(--accento) 12%, transparent); }
+.ricerca-elenco .dove { font-size: 11px; color: var(--tenue); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ricerca-elenco .estratto { font: 14px/1.4 var(--carattere-corpo); color: var(--inchiostro); overflow-wrap: anywhere; }
+.ricerca-elenco mark { background: color-mix(in srgb, var(--accento) 26%, transparent); color: inherit; border-radius: 2px; }
+.ricerca-elenco .altri { padding: 6px 8px; font-size: 12px; }
+@media (max-width: 640px) {
+  .ricerca { left: 8px; right: 8px; width: auto; max-width: none; }
+}
+/* Con la ricerca aperta il foglio (o la mappa) si sposta a sinistra e lascia il posto al riquadro,
+   così non copre il testo né le alternative aperte accanto. Su schermi stretti il riquadro sta sopra. */
+@media (min-width: 1000px) {
+  .area.con-ricerca .scorrimento { right: 432px; }
+}
