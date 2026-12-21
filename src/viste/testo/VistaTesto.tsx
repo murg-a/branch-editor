@@ -23,7 +23,8 @@ import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
 import { NumeriStruttura, PIEGA, RigaAttuale, SegniBlocchi, creaPiegatura } from './decorazioni';
 import { BarraFormato, MenuContestuale } from './barra-formato';
 import { RICERCA, Ricerca, type Cerca } from './ricerca';
-import { testoVisibile } from '../../motori/traduttore-md';
+import { creaRichiami } from './note';
+import { leggiNote, nuovaEtichetta, scriviNote, testoVisibile } from '../../motori/traduttore-md';
 import { trovaInTesto, type Risultato } from '../../servizi/ricerca';
 import './testo.css';
 
@@ -45,7 +46,7 @@ export type AzioneTesto =
   | 'grassetto' | 'corsivo' | 'barrato' | 'codice-in-linea' | 'link'
   | 'paragrafo' | 'titolo-1' | 'titolo-2' | 'titolo-3' | 'elenco' | 'elenco-numerato' | 'citazione' | 'codice'
   | 'alternativa' | 'guarda-sinistra' | 'guarda-destra' | 'manda-sinistra' | 'manda-destra'
-  | 'annulla' | 'ripeti' | 'chiudi-sezioni' | 'apri-sezioni';
+  | 'annulla' | 'ripeti' | 'chiudi-sezioni' | 'apri-sezioni' | 'nota';
 
 /** Ciò che il guscio può chiedere alla vista Testo. */
 export interface ManigliaTesto {
@@ -58,6 +59,8 @@ export interface ManigliaTesto {
   cerca(c: Cerca | null): void;
   /** Porta in vista un risultato della ricerca (apre l'alternativa, se è lì). */
   mostra(r: Risultato): void;
+  /** Porta il cursore subito dopo il richiamo di una nota. */
+  vaiAlRichiamo(etichetta: string): boolean;
 }
 
 export interface PropsVistaTesto {
@@ -71,14 +74,16 @@ export interface PropsVistaTesto {
   /** Il titolo del capitolo dove sta il cursore (null = prima di ogni titolo). */
   titoloQui?: (id: Id | null) => void;
   maniglia?: MutableRefObject<ManigliaTesto | null>;
+  /** Apri una nota nel pannello Note (nuova = appena creata, il cursore va lì). */
+  apriNota?: (etichetta: string, nuova: boolean) => void;
 }
 
-export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia }: PropsVistaTesto) {
+export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia, apriNota }: PropsVistaTesto) {
   const ref = useRef<HTMLDivElement>(null);
-  const cb = useRef({ avvisa, misura, pieghe, titoloQui });
-  cb.current = { avvisa, misura, pieghe, titoloQui };
+  const cb = useRef({ avvisa, misura, pieghe, titoloQui, apriNota });
+  cb.current = { avvisa, misura, pieghe, titoloQui, apriNota };
   useEffect(() => {
-    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id));
+    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id), (e, n) => cb.current.apriNota?.(e, n));
     (window as any).__branchEditor = c.editor;
     if (maniglia) maniglia.current = c;
     return () => {
@@ -111,6 +116,7 @@ class ControlloreTesto implements ManigliaTesto {
     private piegati: Set<Id>,
     private pieghe: () => void,
     private titoloQui: (id: Id | null) => void,
+    private apriNota: (etichetta: string, nuova: boolean) => void,
   ) {
     const azioni: AzioniRiga = {
       freccia: (riga, lato) => this.freccia(riga, lato),
@@ -176,6 +182,7 @@ class ControlloreTesto implements ManigliaTesto {
         'Mod-Shift-7': () => this.cambiaTipoQui('elenco-numerato'),
         'Mod-Shift-8': () => this.cambiaTipoQui('elenco'),
         'Mod-Shift-9': () => this.cambiaTipoQui('citazione'),
+        'Mod-Alt-f': () => (this.inserisciNota(), true),
         Escape: () => {
           const id = this.rigaCorrente()?.node.attrs.id;
           if (id && this.anteprime.has(id)) {
@@ -206,6 +213,7 @@ class ControlloreTesto implements ManigliaTesto {
         RigaAttuale,
         creaPiegatura(this.piegati, (id) => this.piega(id)),
         Ricerca,
+        creaRichiami((e) => this.apriNota(e, true)).extend({ priority: 1001 }),
         tasti,
       ],
       content: this.jsonDocumento(),
@@ -259,6 +267,7 @@ class ControlloreTesto implements ManigliaTesto {
         const r = this.rigaCorrente();
         if (r?.node.type.name === 'riga') azioni.aggiungi(r.node.attrs.id, 'destra');
       },
+      nota: () => this.inserisciNota(),
     });
 
     this.editor.view.dom.addEventListener('keydown', () => (this.inizioBattuta = performance.now()), true);
@@ -326,6 +335,58 @@ class ControlloreTesto implements ManigliaTesto {
     this.editor.view.focus();
     const el = this.editor.view.dom.querySelector(`:scope > [data-id="${id}"]`) as HTMLElement | null;
     el?.scrollIntoView({ block: 'start' });
+  }
+
+  // ---------------------------------------------------------------- note
+
+  /** Mette un richiamo dove si scrive e crea la nota vuota: un solo passo di annulla. */
+  inserisciNota() {
+    if (this.editor.isDestroyed) return;
+    const r = this.rigaCorrente();
+    if (!r) return this.avvisa('metti il cursore nel punto del testo dove va la nota');
+    if (r.node.attrs.grezzo) return this.avvisa('le tabelle e il codice non possono avere note');
+    const d = this.nucleo.leggi();
+    const etichetta = nuovaEtichetta(d);
+    const { state, view } = this.editor;
+    const dove = state.selection.to;
+    let ok = false;
+    this.nucleo.raggruppa(() => {
+      const segno = `[^${etichetta}]`;
+      const tr = state.tr.insert(dove, state.schema.text(segno, [state.schema.marks.md.create()]));
+      view.dispatch(tr.setSelection(TextSelection.create(tr.doc, dove + segno.length)));
+      const dopo = this.nucleo.leggi();
+      if (dopo === d) return;
+      const note = scriviNote(dopo, [...leggiNote(dopo), { etichetta, testo: '', nascosta: false }]);
+      ok = this.nucleo.esegui({ nome: 'AggiornaNote', note }, 'testo-nota').ok;
+    }, 'InserisciNota');
+    if (!ok) return;
+    // Il cursore resta subito dopo il richiamo, nel testo; si scrive la nota nel pannello.
+    this.vaiAlRichiamo(etichetta);
+    this.apriNota(etichetta, true);
+  }
+
+  vaiAlRichiamo(etichetta: string): boolean {
+    if (this.editor.isDestroyed) return false;
+    const doc = this.editor.state.doc;
+    const segno = `[^${etichetta}]`;
+    let p = -1;
+    let id: Id | null = null;
+    doc.forEach((n, off) => {
+      if (p >= 0) return;
+      const k = n.textContent.indexOf(segno);
+      if (k >= 0) {
+        p = off + 1 + k + segno.length;
+        id = n.attrs.id;
+      }
+    });
+    if (p < 0 || !id) return false;
+    this.apriSezioniPer(id);
+    this.editor.view.dispatch(this.editor.state.tr.setSelection(TextSelection.create(this.editor.state.doc, p)).setMeta(DA_NUCLEO, true));
+    requestAnimationFrame(() => {
+      const el = this.editor.view.dom.querySelector(`.richiamo[data-etichetta="${CSS.escape(etichetta)}"]`) as HTMLElement | null;
+      el?.scrollIntoView({ block: 'nearest' });
+    });
+    return true;
   }
 
   // ---------------------------------------------------------------- ricerca
@@ -440,6 +501,7 @@ class ControlloreTesto implements ManigliaTesto {
       case 'guarda-destra': return void (this.editor.commands.focus(), this.frecciaQui('destra'));
       case 'manda-sinistra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('sinistra'));
       case 'manda-destra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('destra'));
+      case 'nota': return void this.inserisciNota();
       case 'annulla': return void (this.editor.commands.focus(), this.nucleo.annulla('testo-annulla'));
       case 'ripeti': return void (this.editor.commands.focus(), this.nucleo.ripeti('testo-annulla'));
       case 'chiudi-sezioni':

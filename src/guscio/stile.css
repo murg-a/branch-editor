@@ -223,3 +223,4 @@ button:disabled { cursor: default; }
 @media (min-width: 1000px) {
   .area.con-ricerca .scorrimento { right: 432px; }
 }
+.consiglio.consiglio-sinistra:hover::after { left: auto; right: 0; transform: none; }

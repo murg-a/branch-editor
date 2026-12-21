@@ -4,6 +4,7 @@
 // allo stesso modo da qualunque vista. Un comando rifiutato non lascia tracce.
 
 import {
+  type Blocco,
   type Documento,
   type ParagrafoInAttesa,
   type Elemento,
@@ -44,7 +45,14 @@ export type Comando =
   | { nome: 'SpostaCapitolo'; titolo: Id; prima: Id | null }
   | { nome: 'SostituisciDocumento'; documento: Documento }
   /** Molti testi cambiati insieme (Sostituisci tutto della ricerca): un solo passo di annulla. */
-  | { nome: 'SostituisciTesti'; cambi: readonly { elemento: Id; paragrafo?: Id; dove: 'centro' | 'titolo' | 'alternativa' | 'attesa'; testo: string }[] };
+  | { nome: 'SostituisciTesti'; cambi: readonly { elemento: Id; paragrafo?: Id; dove: 'centro' | 'titolo' | 'alternativa' | 'attesa'; testo: string }[]; note?: NoteDelFile }
+  /** Le note in fondo al file e quelle nascoste, preparate da chi sa leggere il markdown. */
+  | { nome: 'AggiornaNote'; note: NoteDelFile; /** per unire le battute nella stessa nota */ etichetta?: string };
+
+export interface NoteDelFile {
+  note: readonly Blocco[];
+  noteNascoste: Blocco | null;
+}
 
 /**
  * Dove va un paragrafo spostato:
@@ -134,7 +142,7 @@ export class Nucleo {
       this.registraCodici(dopo);
     } else {
       const chiave =
-        c.nome === 'ScriviTesto' ? `t:${c.riga}:${c.paragrafo ?? 'c'}` : c.nome === 'ScriviTitolo' ? `h:${c.titolo}` : c.nome === 'ScriviInAttesa' ? `a:${c.paragrafo}` : c.nome === 'ImpostaTitoloScheda' ? `s:${c.paragrafo}` : undefined;
+        c.nome === 'ScriviTesto' ? `t:${c.riga}:${c.paragrafo ?? 'c'}` : c.nome === 'ScriviTitolo' ? `h:${c.titolo}` : c.nome === 'ScriviInAttesa' ? `a:${c.paragrafo}` : c.nome === 'ImpostaTitoloScheda' ? `s:${c.paragrafo}` : c.nome === 'AggiornaNote' && c.etichetta ? `n:${c.etichetta}` : undefined;
       const ultimo = this.passato[this.passato.length - 1];
       const ora = Date.now();
       if (chiave && ultimo && ultimo.chiave === chiave && ora - ultimo.tempo < UNIONE_MS) {
@@ -148,6 +156,19 @@ export class Nucleo {
     this.doc = dopo;
     this.avvisa(prima, dopo, origine, 'comando');
     return { ok: true, creato };
+  }
+
+  /**
+   * Più comandi come un gesto solo: quello che fa fa() diventa un unico passo di annulla
+   * (es. il richiamo nel testo e la nota nuova).
+   */
+  raggruppa(fa: () => void, nome = 'Gruppo') {
+    this.chiudiPasso();
+    const n = this.passato.length;
+    fa();
+    const nuovi = this.passato.splice(n);
+    if (nuovi.length === 0) return;
+    this.passato.push({ prima: nuovi[0].prima, dopo: nuovi[nuovi.length - 1].dopo, nome, tempo: Date.now() });
   }
 
   /** Interrompe l'unione delle battute (es. dopo un clic altrove). */
@@ -209,8 +230,13 @@ export class Nucleo {
       case 'SostituisciDocumento':
         return [c.documento, undefined];
 
+      case 'AggiornaNote': {
+        if (c.note.note === d.note && c.note.noteNascoste === d.noteNascoste) return [d, undefined];
+        return [{ ...d, note: c.note.note, noteNascoste: c.note.noteNascoste }, undefined];
+      }
+
       case 'SostituisciTesti': {
-        if (c.cambi.length === 0) rifiuta('niente da sostituire');
+        if (c.cambi.length === 0 && !c.note) rifiuta('niente da sostituire');
         let nuovo = d;
         for (const x of c.cambi) {
           const passo: Comando =
@@ -221,6 +247,7 @@ export class Nucleo {
                 : { nome: 'ScriviTesto', riga: x.elemento, paragrafo: x.paragrafo, testo: x.testo };
           nuovo = this.applica(nuovo, passo)[0];
         }
+        if (c.note) nuovo = { ...nuovo, note: c.note.note, noteNascoste: c.note.noteNascoste };
         return [nuovo, undefined];
       }
 

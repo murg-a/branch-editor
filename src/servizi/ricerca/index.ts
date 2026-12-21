@@ -5,7 +5,8 @@
 // solo passo, che Ctrl+Z annulla tutto insieme. Non cambia nulla da solo.
 
 import type { Documento, Id, Paragrafo } from '../../nucleo/modello';
-import { testoVisibile, type Visibile } from '../../motori/traduttore-md';
+import { leggiNote, scriviNote, testoVisibile, type Visibile } from '../../motori/traduttore-md';
+import type { NoteDelFile } from '../../nucleo/comandi';
 
 export type Ambito = 'tronco' | 'riga' | 'tutto';
 
@@ -19,11 +20,11 @@ export interface Opzioni {
 
 export const OPZIONI_INIZIALI: Opzioni = { ambito: 'tronco', maiuscole: false, paroleIntere: false };
 
-export type Dove = 'centro' | 'titolo' | 'alternativa' | 'attesa';
+export type Dove = 'centro' | 'titolo' | 'alternativa' | 'attesa' | 'nota';
 
 export interface Risultato {
   dove: Dove;
-  /** La riga o il titolo; per In attesa, il paragrafo. */
+  /** La riga o il titolo; per In attesa, il paragrafo; per una nota, la sua etichetta. */
   elemento: Id;
   /** Il paragrafo (per centro, alternativa e In attesa). */
   paragrafo?: Id;
@@ -54,11 +55,17 @@ export function trovaInTesto(testo: string, cerca: string, o: Pick<Opzioni, 'mai
   const t = o.maiuscole ? testo : minuscolo(testo);
   const c = o.maiuscole ? cerca : minuscolo(cerca);
   const out: [number, number][] = [];
+  // I richiami delle note ([^n-ab12]) nel foglio sono numeretti: dentro non si cerca.
+  const richiami = testo.includes('[^') ? [...testo.matchAll(/\[\^[^\]\s]+\](?!:)/g)].map((m) => [m.index!, m.index! + m[0].length]) : [];
   let i = 0;
   for (;;) {
     const k = t.indexOf(c, i);
     if (k < 0) break;
     const f = k + c.length;
+    if (richiami.some(([a, b]) => k < b && f > a)) {
+      i = k + 1;
+      continue;
+    }
     if (!o.paroleIntere || ((k === 0 || !LETTERA.test(t[k - 1])) && (f >= t.length || !LETTERA.test(t[f])))) {
       out.push([k, f]);
       i = f;
@@ -115,6 +122,7 @@ export function cerca(d: Documento, testo: string, o: Opzioni): Risultato[] {
   if (o.ambito === 'tutto') {
     capitolo = null;
     for (const p of d.attesa) aggiungi(paragrafo(p), { dove: 'attesa', elemento: p.id, paragrafo: p.id });
+    for (const n of leggiNote(d)) aggiungi(testoVisibile(n.testo, 'testo'), { dove: 'nota', elemento: n.etichetta });
   }
   return out;
 }
@@ -136,7 +144,7 @@ export interface Cambio {
   /** Riga, titolo o (per In attesa) paragrafo. */
   elemento: Id;
   paragrafo?: Id;
-  dove: Dove;
+  dove: Exclude<Dove, 'nota'>;
   testo: string;
 }
 
@@ -144,7 +152,7 @@ export interface Cambio {
  * Prepara la sostituzione dei risultati scelti. Un risultato che attraversa un segno del markdown
  * (es. metà parola in grassetto) si salta, per non rompere la formattazione: lo si conta in saltati.
  */
-export function preparaSostituzioni(d: Documento, risultati: readonly Risultato[], con: string): { cambi: Cambio[]; fatti: number; saltati: number } {
+export function preparaSostituzioni(d: Documento, risultati: readonly Risultato[], con: string): { cambi: Cambio[]; note?: NoteDelFile; fatti: number; saltati: number } {
   const perParagrafo = new Map<string, Risultato[]>();
   for (const r of risultati) {
     const k = r.dove + ':' + r.elemento + ':' + (r.paragrafo ?? '');
@@ -153,6 +161,7 @@ export function preparaSostituzioni(d: Documento, risultati: readonly Risultato[
     else perParagrafo.set(k, [r]);
   }
   const cambi: Cambio[] = [];
+  const noteNuove = new Map<string, string>();
   let fatti = 0;
   let saltati = 0;
   for (const lista of perParagrafo.values()) {
@@ -173,9 +182,12 @@ export function preparaSostituzioni(d: Documento, risultati: readonly Risultato[
       nuovo = nuovo.slice(0, r.mdInizio) + sfuggi(con, r) + nuovo.slice(r.mdFine);
       fatti++;
     }
-    if (nuovo !== md) cambi.push({ elemento: r0.elemento, paragrafo: r0.dove === 'titolo' ? undefined : r0.paragrafo, dove: r0.dove, testo: nuovo });
+    if (nuovo !== md && r0.dove === 'nota') noteNuove.set(r0.elemento, nuovo);
+    else if (nuovo !== md && r0.dove !== 'nota') cambi.push({ elemento: r0.elemento, paragrafo: r0.dove === 'titolo' ? undefined : r0.paragrafo, dove: r0.dove, testo: nuovo });
   }
-  return { cambi, fatti, saltati };
+  if (!noteNuove.size) return { cambi, fatti, saltati };
+  const note = scriviNote(d, leggiNote(d).map((n) => (noteNuove.has(n.etichetta) ? { ...n, testo: noteNuove.get(n.etichetta)! } : n)));
+  return { cambi, note, fatti, saltati };
 }
 
 /** Il pezzo di markdown dice la stessa cosa del testo trovato, solo con "\" davanti a qualche segno. */
@@ -190,6 +202,7 @@ function sfuggi(t: string, r: Risultato): string {
 }
 
 function testoDi(d: Documento, r: Risultato): string | null {
+  if (r.dove === 'nota') return leggiNote(d).find((n) => n.etichetta === r.elemento)?.testo ?? null;
   if (r.dove === 'attesa') return d.attesa.find((p) => p.id === r.paragrafo)?.testo ?? null;
   const el = d.corpo.find((e) => e.id === r.elemento);
   if (!el) return null;

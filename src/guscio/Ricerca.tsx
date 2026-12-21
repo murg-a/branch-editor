@@ -18,7 +18,7 @@ export interface StatoRicerca {
 const AMBITI: { valore: Ambito; nome: string; spiega: string }[] = [
   { valore: 'tronco', nome: 'Testo', spiega: 'Solo il testo principale: i paragrafi al centro e i titoli' },
   { valore: 'riga', nome: 'Con alternative', spiega: 'Anche le alternative accanto ai paragrafi' },
-  { valore: 'tutto', nome: 'Tutto', spiega: 'Anche i paragrafi In attesa' },
+  { valore: 'tutto', nome: 'Tutto', spiega: 'Anche i paragrafi In attesa e le note' },
 ];
 
 const MASSIMO_ELENCO = 300;
@@ -104,9 +104,9 @@ export function Ricerca({ nucleo, stato, cambia, evidenzia, mostra, risultati: a
 
   const sostituisciUno = () => {
     if (!ora) return;
-    const { cambi, saltati } = preparaSostituzioni(nucleo.leggi(), [ora], con);
+    const { cambi, note, saltati } = preparaSostituzioni(nucleo.leggi(), [ora], con);
     if (saltati) return avvisa('Questo punto è a cavallo di una formattazione (per esempio metà parola in grassetto): correggilo a mano.');
-    const e = nucleo.esegui({ nome: 'SostituisciTesti', cambi }, 'ricerca');
+    const e = nucleo.esegui({ nome: 'SostituisciTesti', cambi, note }, 'ricerca');
     if (!e.ok) return avvisa(e.motivo);
     // Il risultato sostituito sparisce: quello che era il seguente prende il suo posto.
     const nuovi = cerca(nucleo.leggi(), stato.testo, stato.opzioni);
@@ -120,9 +120,9 @@ export function Ricerca({ nucleo, stato, cambia, evidenzia, mostra, risultati: a
 
   const sostituisciTutti = () => {
     if (!trovati.length) return;
-    const { cambi, fatti, saltati } = preparaSostituzioni(nucleo.leggi(), trovati, con);
+    const { cambi, note, fatti, saltati } = preparaSostituzioni(nucleo.leggi(), trovati, con);
     if (!fatti) return avvisa('Nessuna sostituzione: i punti trovati sono a cavallo di una formattazione.');
-    const e = nucleo.esegui({ nome: 'SostituisciTesti', cambi }, 'ricerca');
+    const e = nucleo.esegui({ nome: 'SostituisciTesti', cambi, note }, 'ricerca');
     if (!e.ok) return avvisa(e.motivo);
     setGiro((g) => g + 1);
     const dove = { tronco: 'nel testo principale', riga: 'nel testo e nelle alternative', tutto: 'in tutto il documento' }[stato.opzioni.ambito];
@@ -222,7 +222,7 @@ export function Ricerca({ nucleo, stato, cambia, evidenzia, mostra, risultati: a
 
       {stato.testo && fuori > 0 && (
         <p className="ricerca-nota tenue">
-          Altri {fuori} {stato.opzioni.ambito === 'tronco' ? 'nelle alternative o In attesa' : 'In attesa'}:{' '}
+          Altri {fuori} {stato.opzioni.ambito === 'tronco' ? 'nelle alternative, In attesa o nelle note' : 'In attesa o nelle note'}:{' '}
           <button className="collegamento-nota" onClick={() => opz({ ambito: 'tutto' })}>
             cerca in tutto
           </button>
@@ -259,6 +259,7 @@ export function Ricerca({ nucleo, stato, cambia, evidenzia, mostra, risultati: a
 
 function descrivi(r: Risultato, capitoli: Map<Id, string>): string {
   if (r.dove === 'attesa') return 'In attesa · nella Mappa';
+  if (r.dove === 'nota') return 'Nota';
   if (r.dove === 'titolo') return 'Titolo';
   const cap = r.capitolo ? capitoli.get(r.capitolo) ?? '' : 'Inizio';
   return r.dove === 'alternativa' ? cap + ' · alternativa' : cap;

@@ -5,13 +5,14 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Nucleo } from '../nucleo/comandi';
 import { documentoVuoto, type Id } from '../nucleo/modello';
 import { conteggiTronco, indiceCapitoli, titoloDocumento } from '../nucleo/calcoli';
-import { leggiMarkdown, scriviMarkdown, testoVisibile } from '../motori/traduttore-md';
+import { leggiMarkdown, scriviMarkdown, statoNote, testoVisibile } from '../motori/traduttore-md';
 import { NOMI_TEMI, TEMI, variabiliCSS, type Aspetto, type NomeTema } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import * as riserva from '../servizi/riserva';
 import { VistaTesto, type AzioneTesto, type ManigliaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
+import { PannelloNote } from '../viste/note/PannelloNote';
 import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import { ElencoComandi, type VoceComando } from './ElencoComandi';
 import { Ricerca, type StatoRicerca } from './Ricerca';
@@ -67,11 +68,15 @@ export function App() {
   const [statoRicerca, setStatoRicerca] = useState<StatoRicerca>({ testo: '', opzioni: OPZIONI_INIZIALI, sostituisci: false });
   const [richiamo, setRichiamo] = useState(0);
   const [trovatiMappa, setTrovatiMappa] = useState<{ trovati: ReadonlySet<Id>; attuale: Id | null } | null>(null);
+  // Fase 2 · pezzo 2: pannello Note.
+  const [note, setNote] = useState(false);
+  const [notaChiesta, setNotaChiesta] = useState<{ etichetta: string; scrivi: boolean; giro: number } | null>(null);
   const vistaRef = useRef(vista);
   vistaRef.current = vista;
 
   if (PROVE) {
     (window as any).__branchNucleo = nucleo;
+    (window as any).__branchFile = () => scriviMarkdown(nucleo.leggi());
     // Il testo in cui cerca la ricerca, per confrontarlo con quello che mostra il foglio.
     (window as any).__branchVisibile = () =>
       Object.fromEntries(nucleo.leggi().corpo.map((e) => [e.id, e.tipo === 'titolo' ? testoVisibile(e.testo, 'titolo').testo : e.centro ? testoVisibile(e.centro.testo, e.centro.tipo).testo : '']));
@@ -101,7 +106,7 @@ export function App() {
         if (a.origine === 'apri') setDoc(a.dopo);
         else attesaDoc.current = window.setTimeout(() => setDoc(nucleo.leggi()), 250);
         if (a.origine === 'apri') return;
-        if (a.dopo.corpo !== a.prima.corpo || a.dopo.intestazione !== a.prima.intestazione || a.dopo.attesa !== a.prima.attesa) {
+        if (a.dopo.corpo !== a.prima.corpo || a.dopo.intestazione !== a.prima.intestazione || a.dopo.attesa !== a.prima.attesa || a.dopo.note !== a.prima.note || a.dopo.noteNascoste !== a.prima.noteNascoste) {
           modificato.current = true;
           toccato.current = true;
           giro.current++;
@@ -295,6 +300,10 @@ export function App() {
         e.preventDefault();
         return alternaIndice();
       }
+      if (mod && e.altKey && !e.shiftKey && (t === 'n' || e.code === 'KeyN')) {
+        e.preventDefault();
+        return alternaNote();
+      }
       if (mod && e.altKey && !e.shiftKey && (t === 's' || e.code === 'KeyS')) {
         e.preventDefault();
         return alternaStruttura();
@@ -326,6 +335,29 @@ export function App() {
     return () => window.removeEventListener('keydown', k);
   });
 
+  function alternaNote() {
+    setConcentrazione(false);
+    setNote((n) => !n);
+  }
+  /** Apre il pannello Note su una nota (scrivi: con il cursore dentro). */
+  const apriNota = useCallback((etichetta: string, scrivi: boolean) => {
+    setConcentrazione(false);
+    setNote(true);
+    setNotaChiesta((c) => ({ etichetta, scrivi, giro: (c?.giro ?? 0) + 1 }));
+  }, []);
+  /** Dal pannello Note: torna al richiamo nel testo (nella Mappa: alla scheda che lo contiene). */
+  const vaiAlRichiamo = (etichetta: string) => {
+    if (vistaRef.current === 'testo') {
+      const ok = maniglia.current?.vaiAlRichiamo(etichetta) ?? false;
+      if (ok) (document.querySelector('.editor-branch') as HTMLElement | null)?.focus();
+      return ok;
+    }
+    const w = statoNote(nucleo.leggi()).dove.get(etichetta);
+    const el = w && (document.querySelector(`.mappa [data-pid="${w.paragrafo ?? w.elemento}"]`) as HTMLElement | null);
+    el?.scrollIntoView({ block: 'center' });
+    return !!el;
+  };
+
   function apriRicerca(sostituisci: boolean) {
     setConcentrazione(false);
     // Una parola selezionata nel foglio diventa la parola da cercare.
@@ -347,6 +379,7 @@ export function App() {
       avvisa('Questo risultato è fra i paragrafi In attesa: lo mostro nella Mappa.');
       cambiaVista('mappa');
     }
+    if (r.dove === 'nota') return apriNota(r.elemento, false);
     if (vistaRef.current === 'testo' && r.dove !== 'attesa') maniglia.current?.mostra(r);
   };
   const risultatiCambiati = useCallback((lista: Risultato[], ora: Risultato | null) => {
@@ -465,6 +498,7 @@ export function App() {
     add(V, { nome: 'Vista Mappa', tasti: 'Ctrl+2', acceso: vista === 'mappa', fa: () => cambiaVista('mappa') });
     add(V, { nome: 'Vista Slide', arriva: 'fase 4', parole: 'presentazione' });
     add(V, { nome: 'Indice', tasti: 'Ctrl+\\', acceso: indice, fa: alternaIndice, parole: 'capitoli titoli pannello sommario' });
+    add(V, { nome: 'Note (pannello a destra)', tasti: 'Ctrl+Alt+N', acceso: note, fa: alternaNote, parole: 'note piè di pagina chiusura pannello' });
     add(V, { nome: vista === 'mappa' ? 'Numeri dei paragrafi §' : 'Struttura § (numeri e segni del markdown)', tasti: 'Ctrl+Alt+S', acceso: vista === 'mappa' ? statoMappa.struttura : pref.struttura, fa: alternaStruttura, parole: 'paragrafo numeri markdown tecnica' });
     if (vista === 'testo') {
       add(V, { nome: 'Monospazio nella Struttura', acceso: pref.mono, fa: () => setPref((p) => ({ ...p, mono: !p.mono, struttura: !p.mono ? true : p.struttura })), parole: 'mono codice carattere' });
@@ -481,6 +515,7 @@ export function App() {
       add(S, { nome: 'Barrato', tasti: 'Ctrl+Maiusc+X', fa: azioneTesto('barrato') });
       add(S, { nome: 'Monospazio nella frase (codice)', tasti: 'Ctrl+E', fa: azioneTesto('codice-in-linea') });
       add(S, { nome: 'Link…', fa: azioneTesto('link'), parole: 'collegamento indirizzo' });
+      add(S, { nome: 'Nota nel punto dove scrivi', tasti: 'Ctrl+Alt+F', fa: azioneTesto('nota'), parole: 'nota piè di pagina chiusura richiamo' });
       add(S, { nome: 'Paragrafo normale', tasti: 'Ctrl+Alt+0', fa: azioneTesto('paragrafo') });
       add(S, { nome: 'Titolo 1', tasti: 'Ctrl+Alt+1', fa: azioneTesto('titolo-1'), parole: 'capitolo' });
       add(S, { nome: 'Titolo 2', tasti: 'Ctrl+Alt+2', fa: azioneTesto('titolo-2'), parole: 'sezione' });
@@ -521,12 +556,13 @@ export function App() {
   return (
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
-      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '')}>
+      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (note ? ' con-note' : '')}>
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
+        {note && <PannelloNote key={versione} nucleo={nucleo} avvisa={avvisa} apri={notaChiesta} vaiAlRichiamo={vaiAlRichiamo} chiudi={() => setNote(false)} />}
         {ricerca && (
           <Ricerca
             key={versione}
@@ -581,6 +617,8 @@ export function App() {
         cambiaMappa={cambiaMappa}
         indice={indice}
         cambiaIndice={alternaIndice}
+        note={note}
+        cambiaNote={alternaNote}
         struttura={pref.struttura}
         cambiaStruttura={alternaStruttura}
         mono={pref.mono}
