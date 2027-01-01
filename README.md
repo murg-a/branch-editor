@@ -75,6 +75,9 @@ clic, senza server (i caratteri sono dentro il file). Il salvataggio diretto sul
 Chrome ed Edge; dove manca, "Salva" scarica una copia. Le prove automatiche aprono la pagina con
 `#prove` nell'indirizzo, che accende le misure.
 
+Sul web: a ogni modifica di `main`, `.github/workflows/pubblica-pages.yml` costruisce l'app e
+pubblica `dist` su GitHub Pages (in Settings > Pages la voce Source deve essere "GitHub Actions").
+
 ### Comandi da tastiera nella vista Testo
 
 - Invio: riga nuova (a metà paragrafo lo divide). Maiusc+Invio: a capo nello stesso paragrafo.
