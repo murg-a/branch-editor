@@ -225,6 +225,7 @@ export class BarraFormato {
 interface AzioniMenu extends AzioniBarra {
   link(): void;
   alternativa(): void;
+  nota(): void;
 }
 
 type Voce = { etichetta: string; tasti?: string; fa: () => void; attiva?: boolean; spenta?: boolean } | '-';
@@ -301,6 +302,7 @@ export class MenuContestuale {
       blocco('citazione', 'Citazione', 'Ctrl+Maiusc+9'),
       blocco('codice', 'Blocco di codice', 'Ctrl+Alt+C'),
       '-',
+      { etichetta: 'Nota', tasti: 'Ctrl+Alt+F', spenta: grezzo, fa: () => this.azioni.nota() },
       { etichetta: 'Nuova alternativa accanto', tasti: '+', fa: () => this.azioni.alternativa() },
     ];
 

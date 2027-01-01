@@ -3,10 +3,13 @@
 // i commenti di Branch compaiono solo dove servono.
 
 import type { Documento, Paragrafo, Riga, Titolo } from '../../nucleo/modello';
+import { sistemaNote } from './note';
 
 const SEP = '\n\n';
 
-export function scriviMarkdown(d: Documento): string {
+export function scriviMarkdown(documento: Documento): string {
+  // Le note del testo principale in fondo, quelle delle alternative nel commento nascosto.
+  const d = sistemaNote(documento);
   // gruppo: 0 intestazione, 1 corpo, 2 in attesa, 3 note, 4 note nascoste
   const pezzi: { testo: string; spazio?: string; gruppo: number; titolo?: boolean }[] = [];
   if (d.intestazione) pezzi.push({ testo: d.intestazione.testo, spazio: d.intestazione.spazioDopo, gruppo: 0 });

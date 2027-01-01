@@ -246,3 +246,13 @@
 .campo-anteprima textarea { position: relative; }
 .segni-anteprima { position: absolute; inset: 0; pointer-events: none; color: transparent; white-space: pre-wrap; overflow-wrap: break-word; overflow: hidden; font: inherit; }
 .segni-anteprima.grezzo { font: var(--mono-em)/1.75 var(--carattere-mono); white-space: pre; }
+
+/* Note: il richiamo [^…] si vede come un numeretto in alto, nel colore d'accento.
+   Nella vista Struttura si vede com'è scritto. */
+.app:not(.struttura) .editor-branch .richiamo { font-size: 0; cursor: pointer; }
+.app:not(.struttura) .editor-branch .richiamo * { font-size: 0; }
+.app:not(.struttura) .editor-branch .richiamo::after {
+  content: attr(data-n); font: 600 calc(var(--testo) * .62)/1 var(--carattere-ui); color: var(--accento);
+  position: relative; top: -.62em; padding: 0 1px 0 2px; font-variant-numeric: tabular-nums;
+}
+.app:not(.struttura) .editor-branch .richiamo:hover::after { text-decoration: underline; }

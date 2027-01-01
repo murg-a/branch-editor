@@ -4,7 +4,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { DIMENSIONE_MAX, DIMENSIONE_MIN, NOMI_TEMI, TEMI, ZOOM_FOGLIO_MAX, ZOOM_FOGLIO_MIN, type Aspetto, type Colonna, type Faccia, type Interlinea, type NomeTema } from '../motori/temi';
 import type { Conteggi } from '../nucleo/calcoli';
-import { IconaAttesa, IconaColonna, IconaIndice, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
+import { IconaAttesa, IconaColonna, IconaIndice, IconaNote, IconaInterlinea, IconaMappa, IconaSlide, IconaTesto, IconaTronco, IconaTutto } from './icone';
 import { ZOOM, ZOOM_MIN, etichettaZoom, passoLaterale, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import type { TipoConteggio } from './preferenze';
 import { usaFuori } from './usaFuori';
@@ -32,6 +32,9 @@ interface Props {
   /** Pannello Indice aperto. */
   indice: boolean;
   cambiaIndice: () => void;
+  /** Pannello Note aperto. */
+  note: boolean;
+  cambiaNote: () => void;
   /** Vista Struttura del Testo e monospazio. */
   struttura: boolean;
   cambiaStruttura: () => void;
@@ -113,6 +116,10 @@ export function Barra(p: Props) {
             </button>
           </>
         )}
+        <span className="divisore stretto" aria-hidden="true" />
+        <button className="pulsante consiglio consiglio-sinistra" data-consiglio="Note · Ctrl+Alt+N" aria-label="Note" aria-pressed={p.note} onClick={p.cambiaNote}>
+          <IconaNote />
+        </button>
         {aperto === 'aspetto' && <FinestraAspetto aspetto={p.aspetto} cambia={p.cambiaAspetto} mono={p.mono} cambiaMono={p.cambiaMono} />}
       </div>
     </footer>
