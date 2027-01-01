@@ -131,11 +131,48 @@ export async function rileggi(maniglia: any): Promise<string | null> {
   }
 }
 
+/** Un documento esportato (Word, ODT): non è il file di Branch, e non ne prende il posto. */
+export interface TipoEsportato {
+  descrizione: string;
+  mime: string;
+  estensione: string;
+}
+
+/**
+ * Chiede dove mettere un file esportato, prima di crearlo: il browser apre la finestra «Salva»
+ * solo subito dopo un clic, e preparare un testo lungo può chiedere qualche secondo.
+ * null = la persona ha annullato; 'scarica' = il browser non lascia scegliere.
+ */
+export async function scegliDoveEsportare(nome: string, tipo: TipoEsportato): Promise<any | 'scarica' | null> {
+  if (!salvataggioDirettoDisponibile()) return 'scarica';
+  try {
+    return await (window as any).showSaveFilePicker({ suggestedName: nome, types: [{ description: tipo.descrizione, accept: { [tipo.mime]: ['.' + tipo.estensione] } }], startIn: 'documents', id: 'branch-esporta' });
+  } catch (e: any) {
+    return e?.name === 'AbortError' ? null : 'scarica';
+  }
+}
+
+/** Scrive il file esportato dove si è scelto. Restituisce il nome con cui è stato salvato. */
+export async function scriviEsportato(dove: any | 'scarica', nome: string, tipo: TipoEsportato, dati: Uint8Array): Promise<{ nome: string; modo: Modo }> {
+  if (dove !== 'scarica') {
+    const w = await dove.createWritable();
+    await w.write(dati);
+    await w.close();
+    return { nome: dove.name ?? nome, modo: 'diretto' };
+  }
+  scaricaBlob(new Blob([dati as BlobPart], { type: tipo.mime }), nome);
+  return { nome, modo: 'scaricato' };
+}
+
 function scarica(testo: string, nome: string) {
-  const url = URL.createObjectURL(new Blob([testo], { type: 'text/markdown;charset=utf-8' }));
+  scaricaBlob(new Blob([testo], { type: 'text/markdown;charset=utf-8' }), nome.endsWith('.md') ? nome : nome + '.md');
+}
+
+function scaricaBlob(blob: Blob, nome: string) {
+  const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = nome.endsWith('.md') ? nome : nome + '.md';
+  a.download = nome;
   document.body.append(a);
   a.click();
   a.remove();

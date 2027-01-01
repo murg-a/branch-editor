@@ -1,8 +1,11 @@
-// Fase 2 · pezzo 4: esportazione in PDF (finestra, anteprima a pagine, stampa, scelte nel file).
+// Fase 2 · pezzi 4 e 5: esportazione in PDF, Word e ODT (finestra, anteprima a pagine, stampa,
+// file scaricati, scelte nel documento).
 // Si lancia con: npm run build && node scripts/prova-esporta.mjs [cartella-foto]
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { strFromU8, unzipSync } from 'fflate';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
 
@@ -86,7 +89,7 @@ await pausa(300);
 const stampe = await page.evaluate(() => window.__stampe);
 verifica('«Salva in PDF» apre la stampa delle pagine dell’anteprima', stampe.length === 1 && stampe[0] === (await numeroPagine()), JSON.stringify(stampe));
 let f = await file();
-verifica('le scelte sono nel file', f.includes('  esportazione: { stile: accademico, frontespizio: false, indice: false, figure: true, note: chiusura, csl: chicago-author-date, numeri: true, bibliografia: citate }'), f.split('\n').find((r) => r.includes('esportazione')));
+verifica('le scelte sono nel file', f.includes('  esportazione: { stile: accademico, frontespizio: false, indice: false, figure: true, note: chiusura, csl: chicago-author-date, formato: pdf, numeri: true, bibliografia: citate }'), f.split('\n').find((r) => r.includes('esportazione')));
 verifica('e il resto dell’intestazione è com’era', f.includes('  slide: { sezioni: capitoli, tema: carta, carattere: serif, formato: 16:9 }') && f.includes('references:\n  - id: rossi2020'));
 
 // 5. La stampa vera (PDF di Chromium) ha le stesse pagine dell'anteprima.
@@ -152,6 +155,50 @@ await page.waitForSelector('.finestra-esporta');
 await impaginato();
 await pausa(300);
 { const st = await page.evaluate(() => window.__stampe); const t0 = (await testiPagine())[0]; verifica('«Esporta di nuovo» stampa da solo, con le stesse scelte', st.length === 2 && /^1\s*Origini/.test(t0), JSON.stringify(st) + ' ' + t0.slice(0, 40)); }
+await page.keyboard.press('Escape');
+
+// 6b. Word e ODT: il file si scarica, con dentro lo stile scelto e il solo tronco.
+await page.evaluate(() => { delete window.showSaveFilePicker; });
+await page.keyboard.press('Control+Shift+E');
+await page.click('.stile:has-text("Rapporto") input');
+const scarica = async (azione) => {
+  const [d] = await Promise.all([page.waitForEvent('download', { timeout: 60000 }), azione()]);
+  return { nome: d.suggestedFilename(), dentro: unzipSync(new Uint8Array(readFileSync(await d.path()))) };
+};
+for (const [formato, estensione, parte] of [['Word', 'docx', 'word/document.xml'], ['ODT', 'odt', 'content.xml']]) {
+  await page.click(`.formato:has-text("${formato}") input`);
+  const { nome, dentro } = await scarica(() => page.click('.salva-pdf'));
+  const x = strFromU8(dentro[parte]);
+  const caratteri = Object.keys(dentro).filter((k) => /\.(odttf|ttf)$/.test(k)).length;
+  verifica(`«Salva in ${formato}» scarica il file`, nome.endsWith('.' + estensione) && x.includes('Il porto nasce come approdo riparato') && !x.includes('Materiale tenuto da parte') && caratteri > 0, `${nome}, ${caratteri} caratteri dentro`);
+  await pausa(300);
+  verifica(`${formato}: lo dice nella finestra e lo scrive nel documento`, (await page.textContent('.finestra-esporta')).includes('Scaricato: ' + nome) && (await file()).includes(`formato: ${estensione},`));
+  if (formato === 'Word') {
+    await impaginato();
+    const vere = await riquadro().evaluate(() => [...document.querySelectorAll('main h1[id^="c"], main h2[id^="c"]')].map((h) => h.closest('.pagedjs_page').dataset.pageNumber));
+    const scritte = [...x.matchAll(/PAGEREF _Toc_c\d+ .*?<w:t [^>]*>(\d+)<\/w:t>/g)].map((m) => m[1]);
+    verifica('Word: l’indice ha i numeri di pagina dell’anteprima', vere.length > 0 && vere.join() === scritte.join(), `${scritte.join()} · ${vere.join()}`);
+  }
+  await foto('formato-' + estensione);
+}
+await page.keyboard.press('Escape');
+await page.click('.titolo-documento');
+const ancora = await scarica(() => page.click('.menu-documento .voce:has-text("Esporta di nuovo in ODT")'));
+verifica('nel menu: «Esporta di nuovo in ODT» scarica da solo', ancora.nome.endsWith('.odt'), ancora.nome);
+await page.keyboard.press('Escape');
+
+// 6c. Un capitolo che finisce in cima alla pagina dopo tiene il suo numero nell'indice.
+const capitoli = Array.from({ length: 24 }, (_, k) => `# Capitolo ${k + 1}\n\n` + Array.from({ length: 1 + (k % 5) }, () => 'Il porto nasce come approdo riparato, con moli in pietra e magazzini bassi lungo la riva. '.repeat(3 + (k % 4)).trim()).join('\n\n')).join('\n\n');
+await page.evaluate((t) => window.__branchProva.carica(t), `---\ntitle: Capitoli\nbranch:\n  esportazione: { formato: pdf, stile: accademico, indice: true }\n---\n\n${capitoli}\n`);
+await pausa(300);
+await page.keyboard.press('Control+Shift+E');
+await impaginato();
+const indice = await riquadro().evaluate(() => [...document.querySelectorAll('nav a[href^="#c"]')].map((a) => {
+  const scritto = [getComputedStyle(a, '::after').counterReset, getComputedStyle(a).counterReset].join(' ').match(/target-counter-\S+ (\d+)/)?.[1] ?? '0';
+  const titolo = document.getElementById(a.getAttribute('href').slice(1));
+  return { scritto, vero: titolo?.closest('.pagedjs_page').dataset.pageNumber, inCima: !!titolo && !titolo.previousElementSibling };
+}));
+verifica('indice del PDF: nessuna «pagina 0»', indice.length === 24 && indice.every((v) => v.scritto === v.vero) && indice.some((v) => v.inCima), `${indice.filter((v) => v.inCima).length} titoli in cima alla pagina · ${indice.map((v) => v.scritto).join()}`);
 await page.keyboard.press('Escape');
 
 // 7. Un documento senza intestazione e citazioni mancanti.

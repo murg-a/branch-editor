@@ -21,8 +21,8 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | 1. Cerca e sostituisci | Ctrl+F / Ctrl+H; ambiti Testo / Con alternative / Tutto (anche In attesa); maiuscole, parole intere; risultato in un'alternativa = anteprima accanto, centro invariato; Mappa attenua le schede non trovate; «Tutti» in un solo Ctrl+Z (`npm run prova:ricerca`) | fatto |
 | 2. Note | Pannello destro (Fonti · Note), Ctrl+Alt+F inserisce una nota, richiami come numeretti, numeri rifatti nell'ordine del testo principale, note delle alternative grigie e nascoste nel file, note senza richiamo da eliminare, ricerca nelle note (`npm run prova:note`) | fatto |
 | 3. Fonti e bibliografia | Scheda Fonti (Ctrl+Alt+B), fonti a mano / con il DOI / da un file .bib salvate nell'intestazione del .md, clic per citare, citazioni composte nel foglio (Rossi 2020, p. 12), ×n citazioni, anteprima della bibliografia, citazioni senza fonte segnalate (`npm run prova:fonti`) | fatto |
-| 4. Esporta in PDF | Finestra Esporta (Ctrl+Maiusc+E): i quattro stili Accademico, Rapporto, Articolo, Narrativa; dati del documento; apertura, indice con i numeri di pagina, numeri di capitoli e figure; bibliografia citate/tutte/nessuna; anteprima a pagine (Paged.js) che è anche quello che si stampa in PDF; scelte salvate nel file, «Esporta di nuovo» (`npm run prova:esporta`) | in prova |
-| 5. Esporta in Word e ODT | Stessa finestra | da fare |
+| 4. Esporta in PDF | Finestra Esporta (Ctrl+Maiusc+E): i quattro stili Accademico, Rapporto, Articolo, Narrativa; dati del documento; apertura, indice con i numeri di pagina, numeri di capitoli e figure; bibliografia citate/tutte/nessuna; anteprima a pagine (Paged.js) che è anche quello che si stampa in PDF; scelte salvate nel file, «Esporta di nuovo» (`npm run prova:esporta`) | fatto |
+| 5. Esporta in Word e ODT | Stessa finestra e stessi quattro stili; file da modificare con stili veri (Titolo 1, Corpo del testo, Citazione…), indice, note di chiusura, numeri dei capitoli e didascalie veri, caratteri dentro il file | in prova |
 | 6. Cronologia | Versioni automatiche e ★, differenze, recupera come alternativa | da fare |
 | 7. Libreria e immagini | Libreria nel pannello sinistro, immagini nella cartella accanto al .md, pacchetto .zip | da fare |
 | 8. Importa da Word e ODT | | da decidere |
@@ -54,16 +54,19 @@ src/
   motori/bibliografia   fonti nell'intestazione (CSL), citazioni Pandoc composte, voci di
                         bibliografia, lettura di .bib e dei dati di un DOI
   motori/temi           colori dei tre temi, caratteri, misure svizzere; i quattro stili di esportazione
+                        (CSS per il PDF, stili-documento.ts per Word e ODT)
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
   servizi/ricerca       cerca nel testo, con le alternative o in tutto; prepara le sostituzioni
   servizi/fonti         chiede a doi.org i dati di un DOI; sceglie un file .bib
-  servizi/esportazione  il documento da esportare (solo il tronco) come pagina HTML da stampare;
-                        scelte e dati del documento nell'intestazione
+  servizi/esportazione  il documento da esportare (solo il tronco), composto una volta sola
+                        (composto.ts) e poi scritto come pagina da stampare (pagina.ts), .docx
+                        (word.ts) o .odt (odt.ts); scelte e dati nell'intestazione
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
   viste/indice          pannello Indice: vai, richiudi, sposta capitoli interi
   viste/note            pannello Note: note numerate, delle alternative, senza richiamo
-  viste/esportazione    finestra Esporta: scelte a sinistra, anteprima a pagine a destra, stampa in PDF
+  viste/esportazione    finestra Esporta: scelte a sinistra, anteprima a pagine a destra, stampa in PDF,
+                        file Word e ODT
   viste/fonti           scheda Fonti: elenco, aggiungi (a mano, DOI, .bib), modifica, anteprima bibliografia
   guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa, Ctrl+K, concentrazione,
                         riquadro Cerca e sostituisci (Ctrl+F, Ctrl+H)
@@ -93,7 +96,7 @@ pubblica `dist` su GitHub Pages (in Settings > Pages la voce Source deve essere 
   Ctrl+H: cerca e sostituisci (Invio sostituisce quello di adesso, Ctrl+Invio tutti).
 - Ctrl+Alt+F: nota nel punto dove scrivi (si scrive nel pannello Note). Ctrl+Alt+N: pannello Note.
   Clic sul numeretto: apre la nota; Esc nella nota torna al testo; ⌫ dopo il numeretto lo cancella.
-- Ctrl+Maiusc+E: Esporta (PDF). Nella finestra di stampa scegliere «Salva come PDF».
+- Ctrl+Maiusc+E: Esporta (PDF, Word, ODT). Per il PDF, nella finestra di stampa scegliere «Salva come PDF».
 - Ctrl+Alt+B: scheda Fonti. Clic su una fonte: la cita dove scrivi (accanto a una citazione la
   allunga: [@a; @b]). Nel foglio la citazione si vede composta, (Rossi 2020, p. 12); clic su di
   essa apre la fonte. Nel file resta [@codice, p. 12].

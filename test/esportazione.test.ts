@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { leggiMarkdown, scriviMarkdown, cambiaIntestazione, leggiIntestazione } from '../src/motori/traduttore-md';
-import { leggiDati, leggiImpostazioni, mdInHtml, paginaDaEsportare, predefinite, PREDEFINITE, scriviDato, scriviImpostazioni } from '../src/servizi/esportazione';
+import { leggiDati, leggiImpostazioni, mdInHtml, paginaDaEsportare, predefinite, PREDEFINITE, scriviDato, scriviImpostazioni, type Segni } from '../src/servizi/esportazione';
 
 const ESEMPIO = readFileSync('test/esempi/01-esempio-specifica.md', 'utf8');
 const doc = (md: string) => leggiMarkdown(md).documento;
-const segniFinti = { nota: (e: string) => `[N:${e}]`, citazione: (m: string) => `[C:${m}]` };
+const segniFinti: Segni = { nota: (e) => ({ t: 'testo', testo: `[N:${e}]` }), citazione: (m) => ({ t: 'testo', testo: `[C:${m}]` }) };
 
 describe('markdown in HTML', () => {
   it('formattazione, elenchi, tabelle, codice', () => {
@@ -85,7 +85,7 @@ describe('impostazioni e dati nel file', () => {
     const i = leggiImpostazioni(d.intestazione);
     expect(i).toMatchObject({ stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: false, salvate: true });
     const nuova = scriviImpostazioni(d.intestazione, { ...i, stile: 'rapporto', numeri: false })!;
-    expect(nuova.testo).toContain('  esportazione: { stile: rapporto, frontespizio: true, indice: true, figure: false, note: chiusura, csl: chicago-author-date, numeri: false, bibliografia: citate }');
+    expect(nuova.testo).toContain('  esportazione: { stile: rapporto, frontespizio: true, indice: true, figure: false, note: chiusura, csl: chicago-author-date, formato: pdf, numeri: false, bibliografia: citate }');
     expect(nuova.testo).toContain('  slide: { sezioni: capitoli, tema: carta, carattere: serif, formato: 16:9 }');
     expect(nuova.testo.startsWith('---\ntitle: "Il porto di Genova"\nauthor: "Andre"\n')).toBe(true);
     const md = scriviMarkdown({ ...d, intestazione: nuova });
@@ -93,7 +93,7 @@ describe('impostazioni e dati nel file', () => {
   });
   it('senza intestazione: la crea con branch.formato', () => {
     const b = scriviImpostazioni(null, PREDEFINITE)!;
-    expect(leggiIntestazione(b)).toEqual({ branch: { formato: 1, esportazione: { stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: true, bibliografia: 'citate' } } });
+    expect(leggiIntestazione(b)).toEqual({ branch: { formato: 1, esportazione: { formato: 'pdf', stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: true, bibliografia: 'citate' } } });
   });
   it('dati del documento: scrivere, togliere, più autori', () => {
     let b = scriviDato(null, 'titolo', 'Il porto');
