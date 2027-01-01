@@ -179,6 +179,8 @@ const perso = await page.evaluate(async () => {
   return mancanti.length;
 });
 verifica('nessun paragrafo perso nell’impaginazione', perso === 0, `${perso} mancanti`);
+const allargate = await riquadro().evaluate(() => [...document.querySelectorAll('.pagedjs_page_content main *')].filter((e) => getComputedStyle(e).textAlignLast === 'justify' && !e.closest('p[data-align-last-split-element="justify"], li[data-align-last-split-element="justify"]')).length);
+verifica('nessuna ultima riga allargata (solo il capoverso spezzato fra due pagine)', allargate === 0, `${allargate} elementi`);
 // Rapporto e Articolo sui testi lunghi facevano fermare Paged.js 0.5.0 (corretto in impaginatore.ts).
 for (const nome of ['Rapporto', 'Articolo']) {
   await page.click(`.stile:has-text("${nome}") input`);

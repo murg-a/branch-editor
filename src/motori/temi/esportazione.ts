@@ -39,6 +39,11 @@ table{border-collapse:collapse;width:100%}th{text-align:left}.d{text-align:right
 nav p{display:flex;align-items:baseline}nav p i{flex:1}nav p b{font-weight:inherit;font-variant-numeric:tabular-nums lining-nums}
 nav p b a::after{content:target-counter(attr(href), page)}
 li{break-inside:avoid}
+/* Paged.js giustifica l'ultima riga di un elemento spezzato fra due pagine; se lo spezzato è un
+   contenitore (main, section…) la regola passava a tutto quello che c'è dentro e allargava
+   le ultime righe, i titoli e il codice. Vale solo per il capoverso spezzato. */
+html body [data-align-last-split-element]{text-align-last:auto}
+html body p[data-align-last-split-element='justify'],html body li[data-align-last-split-element='justify']{text-align-last:justify}
 ol{margin:9pt 0 9pt 6mm;padding-left:5mm}ol li{padding-left:1mm}ol li::before{content:none!important}
 pre{font:8pt/12pt 'Martian Mono',monospace;white-space:pre-wrap;margin:9pt 0;padding-left:4mm;border-left:.6pt solid #b9bcc2;break-inside:avoid;text-align:left;hyphens:none}
 code{font-family:'Martian Mono',monospace;font-size:.78em}pre code{font-size:1em}

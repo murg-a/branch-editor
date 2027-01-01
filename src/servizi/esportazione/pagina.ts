@@ -113,7 +113,10 @@ export function paginaDaEsportare(d: Documento, imp: Impostazioni, nomeFile?: st
   if (note) indice.push({ id: 'note', livello: 1, testo: 'Note', numero: '' });
 
   const titolo = dati.titolo || (nomeFile ?? '').replace(/\.(md|markdown|txt)$/i, '') || 'Senza titolo';
-  const au = dati.autore ? esc(dati.autore) : '';
+  // Più autori (separati da «;» nel campo): uno per riga; nella firma dell'Articolo «A, B e C».
+  const autori = dati.autore.split(';').map((a) => a.trim()).filter(Boolean).map(esc);
+  const au = autori.join('<br>');
+  const firma = autori.length > 1 ? autori.slice(0, -1).join(', ') + ' e ' + autori[autori.length - 1] : autori.join('');
   const st = dati.sottotitolo ? esc(dati.sottotitolo) : '';
   const da = dati.data ? esc(dati.data) : '';
   const riassunto = dati.riassunto ? mdInHtml(dati.riassunto, segni) : '';
@@ -127,7 +130,7 @@ export function paginaDaEsportare(d: Documento, imp: Impostazioni, nomeFile?: st
     else {
       // Articolo: il sommario sta sotto il titolo (il riassunto, o il sottotitolo se manca).
       const sommario = riassunto ? riassunto.replace(/<\/?p>/g, ' ').trim() : st;
-      apertura = `<header class="front">${ti}${sommario ? `<div class="ab">${sommario}</div>` : ''}${au || da ? `<div class="au">${au}${da ? ` <span>${da}</span>` : ''}</div>` : ''}</header>`;
+      apertura = `<header class="front">${ti}${sommario ? `<div class="ab">${sommario}</div>` : ''}${firma || da ? `<div class="au">${firma}${da ? ` <span>${da}</span>` : ''}</div>` : ''}</header>`;
     }
     if (stile.nomeRiassunto && riassunto) apertura += `<section class="ab"><h1 class="x">${esc(stile.nomeRiassunto)}</h1>${riassunto}</section>`;
   }
