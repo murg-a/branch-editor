@@ -4,6 +4,7 @@
 
 import garamond400 from '@fontsource/eb-garamond/files/eb-garamond-latin-400-normal.woff2';
 import garamond400i from '@fontsource/eb-garamond/files/eb-garamond-latin-400-italic.woff2';
+import garamond500 from '@fontsource/eb-garamond/files/eb-garamond-latin-500-normal.woff2';
 import garamond600 from '@fontsource/eb-garamond/files/eb-garamond-latin-600-normal.woff2';
 import garamond600i from '@fontsource/eb-garamond/files/eb-garamond-latin-600-italic.woff2';
 import grotesk400 from '@fontsource/schibsted-grotesk/files/schibsted-grotesk-latin-400-normal.woff2';
@@ -16,7 +17,8 @@ import martian400 from '@fontsource/martian-mono/files/martian-mono-latin-400-no
 const FILE: [famiglia: string, peso: string, stile: string, url: string][] = [
   ['EB Garamond', '400', 'normal', garamond400],
   ['EB Garamond', '400', 'italic', garamond400i],
-  ['EB Garamond', '500 700', 'normal', garamond600],
+  ['EB Garamond', '500', 'normal', garamond500],
+  ['EB Garamond', '600 700', 'normal', garamond600],
   ['EB Garamond', '500 700', 'italic', garamond600i],
   ['Schibsted Grotesk', '400', 'normal', grotesk400],
   ['Schibsted Grotesk', '400 700', 'italic', grotesk400i],

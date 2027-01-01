@@ -169,7 +169,7 @@ await page.keyboard.press('Enter');
 await pausa(300);
 verifica('scrivendo il nome di un capitolo ci si va', (await page.$eval('.editor-branch > .qui', (e) => e.textContent)).includes('Sviluppo'));
 await page.keyboard.press('Control+k');
-await page.keyboard.type('esporta');
+await page.keyboard.type('cronologia');
 await page.keyboard.press('Enter');
 await pausa();
 verifica('un comando non ancora pronto dice quando arriva', (await page.textContent('.avvisi')).includes('fase 2'));
