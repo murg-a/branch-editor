@@ -14,6 +14,8 @@ import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
 import { PannelloNote } from '../viste/note/PannelloNote';
 import { SchedaFonti } from '../viste/fonti/SchedaFonti';
+import { FinestraEsporta } from '../viste/esportazione/FinestraEsporta';
+import { leggiImpostazioni } from '../servizi/esportazione';
 import { PannelloDestro, type SchedaDestra } from './PannelloDestro';
 import * as servizioFonti from '../servizi/fonti';
 import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
@@ -61,6 +63,10 @@ export function App() {
   const [indice, setIndice] = useState(false);
   const [concentrazione, setConcentrazione] = useState(false);
   const [comandi, setComandi] = useState(false);
+  /** Finestra Esporta aperta; subito = «Esporta di nuovo» (stampa appena impaginato). */
+  const [esporta, setEsporta] = useState<{ subito: boolean } | null>(null);
+  const esportaRef = useRef(esporta);
+  esportaRef.current = esporta;
   const [attuale, setAttuale] = useState<Id | null>(null);
   const [giroPieghe, setGiroPieghe] = useState(0);
   const piegati = useMemo(() => new Set<Id>(), [versione]); // titoli chiusi, condivisi Testo ↔ Indice
@@ -288,6 +294,12 @@ export function App() {
     const k = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       const t = e.key.toLowerCase();
+      // Con la finestra Esporta aperta i tasti dell'app tacciono (Esc la chiude).
+      if (esportaRef.current) return;
+      if (mod && e.shiftKey && !e.altKey && (t === 'e' || e.code === 'KeyE')) {
+        e.preventDefault();
+        return setEsporta({ subito: false });
+      }
       if (e.key === 'Escape' && concentrazione && !comandi) return setConcentrazione(false);
       // Esc fuori dal foglio (per esempio dopo «Tutti», quando il pulsante si spegne) chiude la ricerca.
       if (e.key === 'Escape' && ricerca && !comandi && !(e.target as HTMLElement)?.closest?.('.ProseMirror, textarea, .galleggiante:not(.ricerca)')) return chiudiRicerca();
@@ -469,6 +481,7 @@ export function App() {
       ]
     : [];
 
+  const esportateGia = useMemo(() => leggiImpostazioni(doc.intestazione).salvate, [doc.intestazione]);
   const voci: (VoceMenu | TitoloMenu | '-')[] = [
     { etichetta: 'Nuovo', azione: nuovo },
     { etichetta: 'Apri…', scorciatoia: 'Ctrl+O', azione: apri },
@@ -486,7 +499,8 @@ export function App() {
     },
     ...(vociRecenti.length ? (['-', ...vociRecenti] as (VoceMenu | TitoloMenu | '-')[]) : []),
     '-',
-    { etichetta: 'Esporta…', arriva: 'fase 2' },
+    { etichetta: 'Esporta…', scorciatoia: 'Ctrl+Maiusc+E', azione: () => setEsporta({ subito: false }) },
+    ...(esportateGia ? [{ etichetta: 'Esporta di nuovo in PDF', nota: 'con le stesse scelte', azione: () => setEsporta({ subito: true }) }] : []),
     { etichetta: 'Cronologia delle versioni', arriva: 'fase 2' },
     '-',
     { etichetta: 'Apri il documento d’esempio', azione: apriEsempio },
@@ -504,7 +518,8 @@ export function App() {
     add(D, { nome: 'Salva', tasti: 'Ctrl+S', fa: () => salva(false), parole: 'file' });
     add(D, { nome: 'Salva con nome…', tasti: 'Ctrl+Maiusc+S', fa: () => salva(true), parole: 'file copia' });
     add(D, { nome: 'Salvataggio automatico', acceso: pref.autosalva, fa: () => (voci.find((x) => x !== '-' && 'etichetta' in x && x.etichetta === 'Salvataggio automatico') as VoceMenu).azione!(), parole: 'autosalva' });
-    add(D, { nome: 'Esporta…', arriva: 'fase 2', parole: 'docx odt pdf word' });
+    add(D, { nome: 'Esporta…', tasti: 'Ctrl+Maiusc+E', fa: () => setEsporta({ subito: false }), parole: 'pdf stampa docx odt word' });
+    if (esportateGia) add(D, { nome: 'Esporta di nuovo in PDF', fa: () => setEsporta({ subito: true }), parole: 'pdf stampa ripeti' });
     add(D, { nome: 'Cronologia delle versioni', arriva: 'fase 2', parole: 'storia versioni' });
     add(D, { nome: 'Cerca nel documento', tasti: 'Ctrl+F', fa: () => apriRicerca(false), parole: 'trova parola' });
     add(D, { nome: 'Cerca e sostituisci', tasti: 'Ctrl+H', fa: () => apriRicerca(true), parole: 'trova cambia rimpiazza' });
@@ -632,6 +647,7 @@ export function App() {
           Esci dalla concentrazione · Esc
         </button>
       )}
+      {esporta && <FinestraEsporta nucleo={nucleo} nomeFile={posto?.nome} subito={esporta.subito} avvisa={avvisa} chiudi={() => setEsporta(null)} />}
       {comandi && <ElencoComandi voci={vociComandi()} chiudi={() => setComandi(false)} avvisa={avvisa} />}
       <div className="avvisi" role="status">
         {avvisi.map((a) => (
