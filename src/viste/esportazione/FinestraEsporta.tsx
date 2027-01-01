@@ -8,7 +8,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Nucleo } from '../../nucleo/comandi';
 import type { Documento } from '../../nucleo/modello';
 import { CSS_CARATTERI } from '../../motori/temi/caratteri';
-import { STILI, predefinite, leggiDati, leggiImpostazioni, paginaDaEsportare, scriviDato, scriviImpostazioni, type DatiDocumento, type Impostazioni } from '../../servizi/esportazione';
+import { scegliDoveEsportare, scriviEsportato } from '../../servizi/archivio';
+import { creaFile, FORMATI, STILI, predefinite, leggiDati, leggiImpostazioni, paginaDaEsportare, scriviDato, scriviImpostazioni, type DatiDocumento, type Formato, type Impostazioni } from '../../servizi/esportazione';
 import { impaginatore } from './impaginatore';
 import './esportazione.css';
 
@@ -65,7 +66,10 @@ export function FinestraEsporta(p: PropsEsporta) {
   // Le pagine entrano in larghezza (sul telefono più piccole); A4 = 794 px al 100%.
   const [zoom, setZoom] = useState(() => Math.max(0.3, Math.min(0.8, Math.floor(((window.innerWidth > 760 ? window.innerWidth - 336 : window.innerWidth) - 48) / 794 * 10) / 10)));
   const riquadro = useRef<HTMLIFrameElement>(null);
-  const stampaDopo = useRef(!!p.subito);
+  const stampaDopo = useRef(!!p.subito && imp.formato === 'pdf');
+  /** Sto preparando un file Word o ODT; e com'è andata l'ultima volta. */
+  const [preparo, setPreparo] = useState(false);
+  const [salvato, setSalvato] = useState<string | null>(null);
   const chiudi = useRef<HTMLButtonElement>(null);
 
   useEffect(() => p.nucleo.ascolta((a) => setDoc(a.dopo)), [p.nucleo]);
@@ -77,6 +81,9 @@ export function FinestraEsporta(p: PropsEsporta) {
   // Si rifà l'anteprima poco dopo l'ultima scelta (impaginare un testo lungo chiede tempo).
   const ultima = useRef('');
   const impaginando = useRef(false);
+  // Chi aspetta che le pagine siano pronte (l'indice di Word vuole i loro numeri).
+  const attese = useRef<(() => void)[]>([]);
+  const pagineAPosto = () => attese.current.splice(0).forEach((f) => f());
   useEffect(() => {
     const scrivania = getComputedStyle(document.documentElement).getPropertyValue('--scrivania').trim() || '#e4e5e7';
     const html = paginaIframe(pagina.corpo, pagina.css, pagina.titolo, pagina.lingua, scrivania);
@@ -111,6 +118,7 @@ export function FinestraEsporta(p: PropsEsporta) {
         setErrore(e.data.branchErrore);
         setInCorso(false);
         stampaDopo.current = false;
+        pagineAPosto();
         return;
       }
       if (!e.data?.branchImpaginato) return;
@@ -122,6 +130,7 @@ export function FinestraEsporta(p: PropsEsporta) {
         if (k.key === 'Escape') p.chiudi();
       });
       riquadro.current?.contentDocument?.documentElement.style.setProperty('--zoom', String(zoom));
+      pagineAPosto();
       if (stampaDopo.current) {
         stampaDopo.current = false;
         stampa(true);
@@ -159,22 +168,66 @@ export function FinestraEsporta(p: PropsEsporta) {
 
   const cambia = (x: Partial<Impostazioni>) => setImp((i) => ({ ...i, ...x }));
 
+  /** Le scelte nel file, se sono cambiate: «Esporta di nuovo» le ritrova. */
+  const ricordaScelte = () => {
+    const { salvate: _s, ...prima } = salvate;
+    if (salvate.salvate && (Object.keys(imp) as (keyof Impostazioni)[]).every((k) => imp[k] === prima[k])) return;
+    try {
+      p.nucleo.esegui({ nome: 'ScriviIntestazione', intestazione: scriviImpostazioni(p.nucleo.leggi().intestazione, imp) }, 'esportazione');
+    } catch (err) {
+      p.avvisa((err as Error).message);
+    }
+  };
+
+  /** Word e ODT: prima si chiede dove, poi si prepara il file. */
+  async function salvaFile() {
+    if (imp.formato === 'pdf' || preparo) return;
+    const f = FORMATI[imp.formato];
+    const nome = (p.nomeFile ?? pagina.titolo).replace(/\.(md|markdown|txt)$/i, '').replace(/[\\/:*?"<>|]/g, '-') + '.' + f.estensione;
+    setSalvato(null);
+    setPreparo(true);
+    try {
+      const dove = await scegliDoveEsportare(nome, f);
+      if (!dove) return;
+      // L'indice nasce con i numeri di pagina dell'anteprima: si aspetta che sia pronta.
+      if (imp.indice && (impaginando.current || inCorso)) await new Promise<void>((ok) => attese.current.push(ok));
+      const { dati: byte, immaginiMancanti } = await creaFile(imp.formato, p.nucleo.leggi(), imp, p.nomeFile, pagineDeiTitoli());
+      const r = await scriviEsportato(dove, nome, f, byte);
+      ricordaScelte();
+      setSalvato(
+        `${r.modo === 'diretto' ? 'Salvato' : 'Scaricato'}: ${r.nome}` +
+          (immaginiMancanti.length ? ` · ${immaginiMancanti.length === 1 ? 'un’immagine non è' : immaginiMancanti.length + ' immagini non sono'} nel file: al loro posto c’è il nome.` : ''),
+      );
+    } catch (err) {
+      p.avvisa(`Il file non è stato salvato: ${(err as Error).message}`);
+    } finally {
+      setPreparo(false);
+    }
+  }
+
+  /** In quale pagina dell'anteprima sta ogni titolo. */
+  function pagineDeiTitoli(): Map<string, number> {
+    const m = new Map<string, number>();
+    const d = riquadro.current?.contentDocument;
+    d?.querySelectorAll('main h1[id], main h2[id]').forEach((h) => {
+      const n = Number(h.closest<HTMLElement>('.pagedjs_page')?.dataset.pageNumber);
+      if (n) m.set(h.id, n);
+    });
+    return m;
+  }
+
+  // «Esporta di nuovo» in Word o ODT.
+  useEffect(() => {
+    if (p.subito && imp.formato !== 'pdf') void salvaFile();
+  }, []);
+
   /** pronta: le pagine sono appena state fatte (lo stato inCorso qui può essere vecchio). */
   function stampa(pronta = false) {
     if (!pronta && (inCorso || impaginando.current)) {
       stampaDopo.current = true;
       return;
     }
-    // Le scelte nel file, se sono cambiate: "Esporta di nuovo" le ritrova.
-    const { salvate: _s, ...prima } = salvate;
-    const cambiate = !salvate.salvate || (Object.keys(imp) as (keyof Impostazioni)[]).some((k) => imp[k] !== prima[k]);
-    if (cambiate) {
-      try {
-        p.nucleo.esegui({ nome: 'ScriviIntestazione', intestazione: scriviImpostazioni(p.nucleo.leggi().intestazione, imp) }, 'esportazione');
-      } catch (err) {
-        p.avvisa((err as Error).message);
-      }
-    }
+    ricordaScelte();
     const w = riquadro.current?.contentWindow;
     if (!w) return;
     // Nel riquadro niente zoom durante la stampa.
@@ -212,16 +265,27 @@ export function FinestraEsporta(p: PropsEsporta) {
           <fieldset className="gruppo-esporta">
             <legend className="etichetta">Formato</legend>
             <div className="formati">
-              <label className="formato scelto">
-                <input type="radio" name="formato" defaultChecked /> PDF
-              </label>
-              <label className="formato" title="Arriva con il pezzo 5">
-                <input type="radio" name="formato" disabled /> Word <span className="tenue">presto</span>
-              </label>
-              <label className="formato" title="Arriva con il pezzo 5">
-                <input type="radio" name="formato" disabled /> ODT <span className="tenue">presto</span>
-              </label>
+              {(Object.keys(FORMATI) as Formato[]).map((f) => (
+                <label key={f} className={'formato' + (f === imp.formato ? ' scelto' : '')}>
+                  <input
+                    type="radio"
+                    name="formato"
+                    checked={f === imp.formato}
+                    onChange={() => {
+                      cambia({ formato: f });
+                      setSalvato(null);
+                    }}
+                  />{' '}
+                  {FORMATI[f].nome}
+                </label>
+              ))}
             </div>
+            {imp.formato !== 'pdf' && (
+              <p className="aiuto-esporta">
+                Per chi deve ancora lavorarci: il testo usa stili con nome (Titolo 1, Corpo del testo, Citazione…), se ne cambi uno cambia dappertutto.
+                {imp.formato === 'odt' ? ' È il formato di LibreOffice.' : ''}
+              </p>
+            )}
           </fieldset>
 
           <fieldset className="gruppo-esporta">
@@ -230,7 +294,7 @@ export function FinestraEsporta(p: PropsEsporta) {
               {STILI.map((s) => (
                 <label key={s.id} className={'stile' + (s.id === imp.stile ? ' scelto' : '')}>
                   {/* Scegliere uno stile rimette le sue scelte (apertura, indice, numeri). */}
-                  <input type="radio" name="stile" checked={s.id === imp.stile} onChange={() => setImp((i) => ({ ...predefinite(s.id), figure: i.figure, bibliografia: i.bibliografia }))} />
+                  <input type="radio" name="stile" checked={s.id === imp.stile} onChange={() => setImp((i) => ({ ...predefinite(s.id), formato: i.formato, figure: i.figure, bibliografia: i.bibliografia }))} />
                   <span className="nome-stile">{s.nome}</span>
                 </label>
               ))}
@@ -298,10 +362,20 @@ export function FinestraEsporta(p: PropsEsporta) {
         </div>
 
         <footer className="piede-esporta">
-          <button className="principale salva-pdf" onClick={() => stampa()}>
-            {stampaDopo.current && inCorso ? 'Impagino, poi salvo…' : 'Salva in PDF…'}
-          </button>
-          <p className="aiuto-esporta">Nella finestra di stampa scegli «Salva come PDF» come destinazione.</p>
+          {imp.formato === 'pdf' ? (
+            <button className="principale salva-pdf" onClick={() => stampa()}>
+              {stampaDopo.current && inCorso ? 'Impagino, poi salvo…' : 'Salva in PDF…'}
+            </button>
+          ) : (
+            <button className="principale salva-pdf" onClick={() => void salvaFile()} disabled={preparo}>
+              {preparo ? 'Preparo il file…' : `Salva in ${FORMATI[imp.formato].nome}…`}
+            </button>
+          )}
+          <p className="aiuto-esporta" role="status">
+            {imp.formato === 'pdf'
+              ? 'Nella finestra di stampa scegli «Salva come PDF» come destinazione.'
+              : (salvato ?? `L’anteprima è quella del PDF: in ${imp.formato === 'docx' ? 'Word' : 'LibreOffice'} le pagine possono dividersi in un punto un po’ diverso.`)}
+          </p>
         </footer>
       </aside>
 

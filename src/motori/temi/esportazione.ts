@@ -71,7 +71,7 @@ blockquote{margin:12pt 9mm;font-size:11pt;line-height:16pt}
 figure{margin:20pt 0}figcaption{font-size:10.5pt;line-height:14pt;text-align:left}figcaption b{font-weight:400;font-style:italic}
 .tab figcaption{margin-bottom:6pt}.fig figcaption{text-align:center;margin-top:8pt}
 table{font-size:10.5pt;line-height:14pt;border-top:.9pt solid;border-bottom:.9pt solid}th{font-weight:400;font-style:italic;border-bottom:.45pt solid}td,th{padding:3pt 2mm}td:first-child,th:first-child{padding-left:0}.d{padding-right:7mm}
-.bib,.note{font-size:10.5pt;line-height:14.5pt;margin-top:32pt;text-align:left}.bib p{padding-left:8mm;text-indent:-8mm;margin-bottom:5pt}.note p{padding-left:8mm;margin-bottom:5pt;text-indent:-8mm}.note b{font-weight:400;display:inline-block;width:8mm;text-indent:0}
+.bib,.note{font-size:10.5pt;line-height:14.5pt;margin-top:32pt;text-align:left}.bib p{padding-left:8mm;text-indent:-8mm;margin-bottom:5pt}.note p{padding-left:8mm;margin-bottom:5pt;text-indent:-8mm}.note b{font-weight:400;display:inline-block;width:8mm;text-indent:0}.note p:not([id]){text-indent:0}
 `;
 
 const RAPPORTO = `@page{size:A4;margin:28mm 25mm 26mm 25mm;@top-left{content:'{{TITOLO}}';font:8pt 'Schibsted Grotesk';color:#5c616a;white-space:nowrap;vertical-align:top;padding-top:13mm}@bottom-right{content:counter(page);font:600 8.5pt 'Schibsted Grotesk'}}
@@ -142,7 +142,7 @@ figure{margin:14pt 0}figcaption{font-size:9.5pt;line-height:13pt;text-align:cent
 table{font-size:9.5pt;line-height:13pt;border-top:.9pt solid;border-bottom:.9pt solid}th{font-weight:400;font-style:italic;border-bottom:.45pt solid}td,th{padding:3pt 2mm}td:first-child,th:first-child{padding-left:0}.d{padding-right:5mm}
 .tab figcaption{margin-bottom:5pt;text-align:left}
 .bib,.note{font-size:10.5pt;line-height:14.5pt;text-align:left;break-before:page}.bib + .note{break-before:auto;margin-top:24pt}
-main .bib h1.x,main .note h1.x{break-before:auto;padding-top:0;font-size:14pt;line-height:18pt;margin-bottom:12pt}.bib p{padding-left:8mm;text-indent:-8mm;margin-bottom:5pt}.note p{padding-left:8mm;margin-bottom:5pt;text-indent:-8mm}.note b{font-weight:400;display:inline-block;width:8mm;text-indent:0}
+main .bib h1.x,main .note h1.x{break-before:auto;padding-top:0;font-size:14pt;line-height:18pt;margin-bottom:12pt}.bib p{padding-left:8mm;text-indent:-8mm;margin-bottom:5pt}.note p{padding-left:8mm;margin-bottom:5pt;text-indent:-8mm}.note b{font-weight:400;display:inline-block;width:8mm;text-indent:0}.note p:not([id]){text-indent:0}
 `;
 
 export const STILI: StileEsportazione[] = [

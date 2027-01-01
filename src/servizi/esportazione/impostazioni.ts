@@ -7,7 +7,11 @@ import type { Blocco } from '../../nucleo/modello';
 import { cambiaIntestazione, leggiIntestazione } from '../../motori/traduttore-md';
 import { stileDa } from '../../motori/temi/esportazione';
 
+/** I formati di un documento esportato. */
+export type Formato = 'pdf' | 'docx' | 'odt';
+
 export interface Impostazioni {
+  formato: Formato;
   stile: string;
   /** Pagina iniziale con titolo, autore, data e riassunto. */
   frontespizio: boolean;
@@ -24,7 +28,7 @@ export interface Impostazioni {
 /** Le scelte proposte da uno stile (quando lo si sceglie, o se il file non ne ha). */
 export function predefinite(stile: string): Impostazioni {
   const s = stileDa(stile);
-  return { stile: s.id, ...s.predefinite, figure: true, bibliografia: 'citate' };
+  return { formato: 'pdf', stile: s.id, ...s.predefinite, figure: true, bibliografia: 'citate' };
 }
 
 export const PREDEFINITE: Impostazioni = predefinite('accademico');
@@ -50,6 +54,7 @@ export function leggiImpostazioni(intestazione: Blocco | null): Impostazioni & {
   // quelle proposte dallo stile.
   const base = predefinite(typeof e.stile === 'string' ? e.stile : PREDEFINITE.stile);
   return {
+    formato: e.formato === 'docx' || e.formato === 'odt' ? e.formato : 'pdf',
     stile: base.stile,
     frontespizio: si(e.frontespizio, base.frontespizio),
     indice: si(e.indice, base.indice),
@@ -65,7 +70,7 @@ export function scriviImpostazioni(intestazione: Blocco | null, imp: Impostazion
   const y = leggiIntestazione(intestazione);
   const b = y.branch as Record<string, unknown> | undefined;
   const prima = (b && typeof b === 'object' && b.esportazione && typeof b.esportazione === 'object' ? b.esportazione : {}) as Record<string, unknown>;
-  const valore = { ...prima, stile: imp.stile, frontespizio: imp.frontespizio, indice: imp.indice, numeri: imp.numeri, figure: imp.figure, bibliografia: imp.bibliografia };
+  const valore = { ...prima, formato: imp.formato, stile: imp.stile, frontespizio: imp.frontespizio, indice: imp.indice, numeri: imp.numeri, figure: imp.figure, bibliografia: imp.bibliografia };
   const cambi: { percorso: string[]; valore: unknown }[] = [{ percorso: ['branch', 'esportazione'], valore }];
   if (!b || typeof b !== 'object' || b.formato === undefined) cambi.unshift({ percorso: ['branch', 'formato'], valore: 1 });
   return cambiaIntestazione(intestazione, cambi);

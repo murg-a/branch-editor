@@ -2,11 +2,11 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { leggiMarkdown, scriviMarkdown, cambiaIntestazione, leggiIntestazione } from '../src/motori/traduttore-md';
-import { leggiDati, leggiImpostazioni, mdInHtml, paginaDaEsportare, predefinite, PREDEFINITE, scriviDato, scriviImpostazioni } from '../src/servizi/esportazione';
+import { leggiDati, leggiImpostazioni, mdInHtml, paginaDaEsportare, predefinite, PREDEFINITE, scriviDato, scriviImpostazioni, type Segni } from '../src/servizi/esportazione';
 
 const ESEMPIO = readFileSync('test/esempi/01-esempio-specifica.md', 'utf8');
 const doc = (md: string) => leggiMarkdown(md).documento;
-const segniFinti = { nota: (e: string) => `[N:${e}]`, citazione: (m: string) => `[C:${m}]` };
+const segniFinti: Segni = { nota: (e) => ({ t: 'testo', testo: `[N:${e}]` }), citazione: (m) => ({ t: 'testo', testo: `[C:${m}]` }) };
 
 describe('markdown in HTML', () => {
   it('formattazione, elenchi, tabelle, codice', () => {
@@ -62,10 +62,10 @@ describe('documento da esportare', () => {
     expect(a.corpo).not.toContain('<nav>');
     expect(a.corpo).toContain('<h1 id="c1">Origini</h1>');
     expect(a.css).toContain('body > main { break-before: auto !important; }');
-    const due = doc('---\ntitle: T\nauthor: [Andre Murgia, Elisa Carboni]\n---\n\nTesto.\n');
-    expect(paginaDaEsportare(due, PREDEFINITE).corpo).toContain('<div class="au">Andre Murgia<br>Elisa Carboni</div>');
-    expect(paginaDaEsportare(due, predefinite('rapporto')).corpo).toContain('<div class="da">Andre Murgia<br>Elisa Carboni</div>');
-    expect(paginaDaEsportare(due, predefinite('articolo')).corpo).toContain('<div class="au">Andre Murgia e Elisa Carboni</div>');
+    const due = doc('---\ntitle: T\nauthor: [Ada Bianchi, Ugo Neri]\n---\n\nTesto.\n');
+    expect(paginaDaEsportare(due, PREDEFINITE).corpo).toContain('<div class="au">Ada Bianchi<br>Ugo Neri</div>');
+    expect(paginaDaEsportare(due, predefinite('rapporto')).corpo).toContain('<div class="da">Ada Bianchi<br>Ugo Neri</div>');
+    expect(paginaDaEsportare(due, predefinite('articolo')).corpo).toContain('<div class="au">Ada Bianchi e Ugo Neri</div>');
     const n = paginaDaEsportare(d, predefinite('narrativa'));
     expect(n.css).toContain('size:A5');
     expect(paginaDaEsportare(d, { ...predefinite('rapporto'), frontespizio: false, indice: false }).css).toContain('break-before: auto !important');
@@ -85,7 +85,7 @@ describe('impostazioni e dati nel file', () => {
     const i = leggiImpostazioni(d.intestazione);
     expect(i).toMatchObject({ stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: false, salvate: true });
     const nuova = scriviImpostazioni(d.intestazione, { ...i, stile: 'rapporto', numeri: false })!;
-    expect(nuova.testo).toContain('  esportazione: { stile: rapporto, frontespizio: true, indice: true, figure: false, note: chiusura, csl: chicago-author-date, numeri: false, bibliografia: citate }');
+    expect(nuova.testo).toContain('  esportazione: { stile: rapporto, frontespizio: true, indice: true, figure: false, note: chiusura, csl: chicago-author-date, formato: pdf, numeri: false, bibliografia: citate }');
     expect(nuova.testo).toContain('  slide: { sezioni: capitoli, tema: carta, carattere: serif, formato: 16:9 }');
     expect(nuova.testo.startsWith('---\ntitle: "Il porto di Genova"\nauthor: "Andre"\n')).toBe(true);
     const md = scriviMarkdown({ ...d, intestazione: nuova });
@@ -93,7 +93,7 @@ describe('impostazioni e dati nel file', () => {
   });
   it('senza intestazione: la crea con branch.formato', () => {
     const b = scriviImpostazioni(null, PREDEFINITE)!;
-    expect(leggiIntestazione(b)).toEqual({ branch: { formato: 1, esportazione: { stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: true, bibliografia: 'citate' } } });
+    expect(leggiIntestazione(b)).toEqual({ branch: { formato: 1, esportazione: { formato: 'pdf', stile: 'accademico', frontespizio: true, indice: true, numeri: true, figure: true, bibliografia: 'citate' } } });
   });
   it('dati del documento: scrivere, togliere, più autori', () => {
     let b = scriviDato(null, 'titolo', 'Il porto');
