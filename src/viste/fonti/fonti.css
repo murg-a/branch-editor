@@ -1,0 +1,44 @@
+/* Scheda Fonti: elenco asciutto, autore e anno in evidenza, titolo sotto in corsivo tenue. */
+.testa-fonti { display: flex; gap: 8px; padding: 12px 16px 8px; align-items: center; flex-shrink: 0; }
+.filtro-fonti { flex: 1 1 auto; min-width: 0; height: 28px; padding: 0 8px; border: 1px solid var(--filetto); border-radius: 4px; background: transparent; color: var(--inchiostro); font: 12px var(--carattere-ui); outline: none; }
+.filtro-fonti:focus { border-color: var(--inchiostro); }
+.aggiungi-fonte { height: 28px; font-size: 12px; }
+.pulsante.bordato { border: 1px solid var(--filetto); color: var(--inchiostro); }
+.menu-fonti { position: absolute; right: 0; top: 32px; width: 180px; padding: 4px 0; display: flex; flex-direction: column; }
+.menu-fonti button { height: 32px; padding: 0 12px; text-align: left; }
+.menu-fonti button:hover { background: color-mix(in srgb, var(--tenue) 13%, transparent); }
+
+.lista-fonti { list-style: none; margin: 0; padding: 4px 0 8px; overflow-y: auto; flex: 1 1 0; }
+.fonte { position: relative; border-left: 2px solid transparent; }
+.fonte:hover { background: color-mix(in srgb, var(--tenue) 8%, transparent); }
+.fonte.lampo { animation: lampo-nota 1.2s ease-out; border-left-color: var(--accento); }
+.corpo-fonte { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; width: 100%; padding: 8px 16px; text-align: left; }
+.breve-fonte { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.volte-fonte { font: 11px/18px var(--carattere-ui); color: var(--accento); font-variant-numeric: tabular-nums; }
+.volte-fonte.zero { color: var(--tenue); }
+.titolo-fonte { grid-column: 1 / -1; font: italic 13px/1.35 var(--carattere-corpo); color: var(--tenue); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.modifica-fonte { position: absolute; right: 12px; bottom: 6px; font-size: 11px; color: var(--tenue); text-decoration: underline; text-underline-offset: 2px; opacity: 0; background: var(--foglio); padding: 0 4px; }
+.fonte:hover .modifica-fonte, .modifica-fonte:focus-visible { opacity: 1; }
+.modifica-fonte:hover { color: var(--inchiostro); }
+.fonti-mancanti { margin: 0; padding: 4px 16px 8px; font-size: 12px; color: var(--accento); }
+
+.anteprima-bibliografia { flex-shrink: 0; max-height: 40%; overflow-y: auto; }
+.intestazione-bibliografia { width: calc(100% - 32px); text-align: left; background: none; }
+.voci-bibliografia { list-style: none; margin: 0; padding: 4px 16px 12px; display: flex; flex-direction: column; gap: 6px; }
+.voci-bibliografia li { font: 13px/1.4 var(--carattere-corpo); padding-left: 16px; text-indent: -16px; overflow-wrap: anywhere; }
+
+.modulo-fonte { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 16px; overflow-y: auto; flex: 1 1 0; }
+.titolo-modulo { margin: 0 0 4px; padding-top: 0; border-top: 0; }
+.campo-fonte { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--tenue); min-width: 0; }
+.campo-fonte input, .campo-fonte textarea, .campo-fonte select { font: 13px/1.4 var(--carattere-ui); color: var(--inchiostro); background: transparent; border: 1px solid var(--filetto); border-radius: 4px; padding: 5px 8px; outline: none; resize: vertical; width: 100%; }
+.campo-fonte input:focus, .campo-fonte textarea:focus, .campo-fonte select:focus { border-color: var(--inchiostro); }
+.campo-fonte input:disabled { color: var(--tenue); }
+.campo-fonte input[aria-invalid='true'] { border-color: var(--accento); }
+.campo-fonte.corto { width: 96px; }
+.campi-affiancati { display: flex; gap: 8px; }
+.campi-affiancati .campo-fonte { flex: 1 1 0; }
+.piede-modulo { display: flex; gap: 4px; align-items: center; padding-top: 4px; }
+.piede-modulo .principale { background: var(--inchiostro); color: var(--foglio); border-color: var(--inchiostro); }
+.piede-modulo .principale:hover:not(:disabled) { background: var(--inchiostro); color: var(--foglio); opacity: .9; }
+.togli-fonte { margin-left: auto; font-size: 12px; }
+.nota-doi { margin: 0; font-size: 12px; }

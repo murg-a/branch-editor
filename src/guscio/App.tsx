@@ -13,6 +13,9 @@ import { VistaTesto, type AzioneTesto, type ManigliaTesto } from '../viste/testo
 import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
 import { PannelloNote } from '../viste/note/PannelloNote';
+import { SchedaFonti } from '../viste/fonti/SchedaFonti';
+import { PannelloDestro, type SchedaDestra } from './PannelloDestro';
+import * as servizioFonti from '../servizi/fonti';
 import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import { ElencoComandi, type VoceComando } from './ElencoComandi';
 import { Ricerca, type StatoRicerca } from './Ricerca';
@@ -69,7 +72,11 @@ export function App() {
   const [richiamo, setRichiamo] = useState(0);
   const [trovatiMappa, setTrovatiMappa] = useState<{ trovati: ReadonlySet<Id>; attuale: Id | null } | null>(null);
   // Fase 2 · pezzo 2: pannello Note.
-  const [note, setNote] = useState(false);
+  // Pannello destro: scheda aperta (Fonti o Note), o chiuso; ricorda l'ultima scheda.
+  const [destro, setDestro] = useState<SchedaDestra | null>(null);
+  const ultimaDestra = useRef<SchedaDestra>('note');
+  if (destro) ultimaDestra.current = destro;
+  const [fonteChiesta, setFonteChiesta] = useState<{ codice: string; giro: number } | null>(null);
   const [notaChiesta, setNotaChiesta] = useState<{ etichetta: string; scrivi: boolean; giro: number } | null>(null);
   const vistaRef = useRef(vista);
   vistaRef.current = vista;
@@ -302,7 +309,11 @@ export function App() {
       }
       if (mod && e.altKey && !e.shiftKey && (t === 'n' || e.code === 'KeyN')) {
         e.preventDefault();
-        return alternaNote();
+        return alternaDestro('note');
+      }
+      if (mod && e.altKey && !e.shiftKey && (t === 'b' || e.code === 'KeyB')) {
+        e.preventDefault();
+        return alternaDestro('fonti');
       }
       if (mod && e.altKey && !e.shiftKey && (t === 's' || e.code === 'KeyS')) {
         e.preventDefault();
@@ -335,14 +346,21 @@ export function App() {
     return () => window.removeEventListener('keydown', k);
   });
 
-  function alternaNote() {
+  /** Apre una scheda del pannello destro, o lo chiude se è già quella. Senza scheda: l'ultima. */
+  function alternaDestro(scheda?: SchedaDestra) {
     setConcentrazione(false);
-    setNote((n) => !n);
+    setDestro((d) => (scheda ? (d === scheda ? null : scheda) : d ? null : ultimaDestra.current));
   }
+  /** Apre il pannello Fonti su una fonte (clic su una citazione nel foglio). */
+  const apriFonte = useCallback((codice: string) => {
+    setConcentrazione(false);
+    setDestro('fonti');
+    setFonteChiesta((c) => ({ codice, giro: (c?.giro ?? 0) + 1 }));
+  }, []);
   /** Apre il pannello Note su una nota (scrivi: con il cursore dentro). */
   const apriNota = useCallback((etichetta: string, scrivi: boolean) => {
     setConcentrazione(false);
-    setNote(true);
+    setDestro('note');
     setNotaChiesta((c) => ({ etichetta, scrivi, giro: (c?.giro ?? 0) + 1 }));
   }, []);
   /** Dal pannello Note: torna al richiamo nel testo (nella Mappa: alla scheda che lo contiene). */
@@ -498,7 +516,8 @@ export function App() {
     add(V, { nome: 'Vista Mappa', tasti: 'Ctrl+2', acceso: vista === 'mappa', fa: () => cambiaVista('mappa') });
     add(V, { nome: 'Vista Slide', arriva: 'fase 4', parole: 'presentazione' });
     add(V, { nome: 'Indice', tasti: 'Ctrl+\\', acceso: indice, fa: alternaIndice, parole: 'capitoli titoli pannello sommario' });
-    add(V, { nome: 'Note (pannello a destra)', tasti: 'Ctrl+Alt+N', acceso: note, fa: alternaNote, parole: 'note piè di pagina chiusura pannello' });
+    add(V, { nome: 'Note (pannello a destra)', tasti: 'Ctrl+Alt+N', acceso: destro === 'note', fa: () => alternaDestro('note'), parole: 'note piè di pagina chiusura pannello' });
+    add(V, { nome: 'Fonti e bibliografia (pannello a destra)', tasti: 'Ctrl+Alt+B', acceso: destro === 'fonti', fa: () => alternaDestro('fonti'), parole: 'fonti bibliografia citazioni riferimenti doi bib zotero' });
     add(V, { nome: vista === 'mappa' ? 'Numeri dei paragrafi §' : 'Struttura § (numeri e segni del markdown)', tasti: 'Ctrl+Alt+S', acceso: vista === 'mappa' ? statoMappa.struttura : pref.struttura, fa: alternaStruttura, parole: 'paragrafo numeri markdown tecnica' });
     if (vista === 'testo') {
       add(V, { nome: 'Monospazio nella Struttura', acceso: pref.mono, fa: () => setPref((p) => ({ ...p, mono: !p.mono, struttura: !p.mono ? true : p.struttura })), parole: 'mono codice carattere' });
@@ -556,13 +575,29 @@ export function App() {
   return (
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
-      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (note ? ' con-note' : '')}>
+      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (destro ? ' con-note' : '')}>
         <div className="scorrimento">
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} apriFonte={apriFonte} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {PROVE && vista === 'mappa' && <MisuraFps />}
-        {note && <PannelloNote key={versione} nucleo={nucleo} avvisa={avvisa} apri={notaChiesta} vaiAlRichiamo={vaiAlRichiamo} chiudi={() => setNote(false)} />}
+        {destro && (
+          <PannelloDestro scheda={destro} cambia={setDestro} chiudi={() => setDestro(null)}>
+            {destro === 'note' ? (
+              <PannelloNote key={versione} nucleo={nucleo} avvisa={avvisa} apri={notaChiesta} vaiAlRichiamo={vaiAlRichiamo} />
+            ) : (
+              <SchedaFonti
+                key={versione}
+                nucleo={nucleo}
+                avvisa={avvisa}
+                apri={fonteChiesta}
+                cita={(codice) => (vistaRef.current === 'testo' ? (maniglia.current?.cita(codice) ?? false) : false)}
+                cercaDoi={servizioFonti.cercaDoi}
+                scegliBib={servizioFonti.scegliBib}
+              />
+            )}
+          </PannelloDestro>
+        )}
         {ricerca && (
           <Ricerca
             key={versione}
@@ -617,8 +652,8 @@ export function App() {
         cambiaMappa={cambiaMappa}
         indice={indice}
         cambiaIndice={alternaIndice}
-        note={note}
-        cambiaNote={alternaNote}
+        note={!!destro}
+        cambiaNote={() => alternaDestro()}
         struttura={pref.struttura}
         cambiaStruttura={alternaStruttura}
         mono={pref.mono}

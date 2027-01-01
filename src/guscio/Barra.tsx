@@ -117,7 +117,7 @@ export function Barra(p: Props) {
           </>
         )}
         <span className="divisore stretto" aria-hidden="true" />
-        <button className="pulsante consiglio consiglio-sinistra" data-consiglio="Note · Ctrl+Alt+N" aria-label="Note" aria-pressed={p.note} onClick={p.cambiaNote}>
+        <button className="pulsante consiglio consiglio-sinistra" data-consiglio="Fonti e note · Ctrl+Alt+B, Ctrl+Alt+N" aria-label="Fonti e note" aria-pressed={p.note} onClick={p.cambiaNote}>
           <IconaNote />
         </button>
         {aperto === 'aspetto' && <FinestraAspetto aspetto={p.aspetto} cambia={p.cambiaAspetto} mono={p.mono} cambiaMono={p.cambiaMono} />}

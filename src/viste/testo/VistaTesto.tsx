@@ -24,6 +24,8 @@ import { NumeriStruttura, PIEGA, RigaAttuale, SegniBlocchi, creaPiegatura } from
 import { BarraFormato, MenuContestuale } from './barra-formato';
 import { RICERCA, Ricerca, type Cerca } from './ricerca';
 import { creaRichiami } from './note';
+import { FONTI_CAMBIATE, creaCitazioni } from './citazioni';
+import { leggiFonti, trovaCitazioni, type Fonte } from '../../motori/bibliografia';
 import { leggiNote, nuovaEtichetta, scriviNote, testoVisibile } from '../../motori/traduttore-md';
 import { trovaInTesto, type Risultato } from '../../servizi/ricerca';
 import './testo.css';
@@ -61,6 +63,8 @@ export interface ManigliaTesto {
   mostra(r: Risultato): void;
   /** Porta il cursore subito dopo il richiamo di una nota. */
   vaiAlRichiamo(etichetta: string): boolean;
+  /** Cita una fonte dove si scrive (accanto a una citazione c'è già: la si allunga). */
+  cita(codice: string): boolean;
 }
 
 export interface PropsVistaTesto {
@@ -76,14 +80,16 @@ export interface PropsVistaTesto {
   maniglia?: MutableRefObject<ManigliaTesto | null>;
   /** Apri una nota nel pannello Note (nuova = appena creata, il cursore va lì). */
   apriNota?: (etichetta: string, nuova: boolean) => void;
+  /** Apri una fonte nel pannello Fonti. */
+  apriFonte?: (codice: string) => void;
 }
 
-export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia, apriNota }: PropsVistaTesto) {
+export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia, apriNota, apriFonte }: PropsVistaTesto) {
   const ref = useRef<HTMLDivElement>(null);
-  const cb = useRef({ avvisa, misura, pieghe, titoloQui, apriNota });
-  cb.current = { avvisa, misura, pieghe, titoloQui, apriNota };
+  const cb = useRef({ avvisa, misura, pieghe, titoloQui, apriNota, apriFonte });
+  cb.current = { avvisa, misura, pieghe, titoloQui, apriNota, apriFonte };
   useEffect(() => {
-    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id), (e, n) => cb.current.apriNota?.(e, n));
+    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id), (e, n) => cb.current.apriNota?.(e, n), (k) => cb.current.apriFonte?.(k));
     (window as any).__branchEditor = c.editor;
     if (maniglia) maniglia.current = c;
     return () => {
@@ -101,6 +107,9 @@ class ControlloreTesto implements ManigliaTesto {
   /** Quale alternativa mostrare accanto, quando non è la più vicina al centro (dalla ricerca). */
   private scelte = new Map<Id, Id>();
   private cercaOra: Cerca | null = null;
+  /** Le fonti del documento, per comporre le citazioni nel foglio. */
+  private fonti: Map<string, Fonte>;
+  private smettiFonti: () => void = () => {};
   private smetti: () => void;
   private inizioBattuta = 0;
   private barra: BarraFormato;
@@ -117,7 +126,9 @@ class ControlloreTesto implements ManigliaTesto {
     private pieghe: () => void,
     private titoloQui: (id: Id | null) => void,
     private apriNota: (etichetta: string, nuova: boolean) => void,
+    private apriFonte: (codice: string) => void,
   ) {
+    this.fonti = new Map(leggiFonti(nucleo.leggi().intestazione).map((f) => [f.id, f]));
     const azioni: AzioniRiga = {
       freccia: (riga, lato) => this.freccia(riga, lato),
       aggiungi: (riga, lato) => {
@@ -214,6 +225,7 @@ class ControlloreTesto implements ManigliaTesto {
         creaPiegatura(this.piegati, (id) => this.piega(id)),
         Ricerca,
         creaRichiami((e) => this.apriNota(e, true)).extend({ priority: 1001 }),
+        creaCitazioni(() => this.fonti, (k) => this.apriFonte(k)).extend({ priority: 1001 }),
         tasti,
       ],
       content: this.jsonDocumento(),
@@ -277,6 +289,12 @@ class ControlloreTesto implements ManigliaTesto {
       this.daEditorANucleo(transaction.before, transaction.doc);
     });
     this.smetti = this.nucleo.ascolta((a) => this.daNucleoAEditor(a));
+    // Fonti cambiate (aggiunte, corrette, tolte): le citazioni nel foglio si ricompongono.
+    this.smettiFonti = this.nucleo.ascolta((a) => {
+      if (a.dopo.intestazione === a.prima.intestazione || this.editor.isDestroyed) return;
+      this.fonti = new Map(leggiFonti(a.dopo.intestazione).map((f) => [f.id, f]));
+      this.editor.view.dispatch(this.editor.state.tr.setMeta(FONTI_CAMBIATE, true).setMeta(DA_NUCLEO, true));
+    });
     this.editor.on('selectionUpdate', () => this.segnalaTitolo());
     this.editor.on('transaction', ({ transaction }) => transaction.docChanged && this.segnalaTitolo());
     // Si può scrivere subito, senza cliccare: cursore all'inizio del documento.
@@ -285,6 +303,7 @@ class ControlloreTesto implements ManigliaTesto {
 
   distruggi() {
     this.smetti();
+    this.smettiFonti();
     this.barra.distruggi();
     this.menu.distruggi();
     this.editor.destroy();
@@ -386,6 +405,44 @@ class ControlloreTesto implements ManigliaTesto {
       const el = this.editor.view.dom.querySelector(`.richiamo[data-etichetta="${CSS.escape(etichetta)}"]`) as HTMLElement | null;
       el?.scrollIntoView({ block: 'nearest' });
     });
+    return true;
+  }
+
+  // ---------------------------------------------------------------- citazioni
+
+  cita(codice: string): boolean {
+    if (this.editor.isDestroyed) return false;
+    const { state, view } = this.editor;
+    const { $from, to } = state.selection;
+    if ($from.depth < 1) return false;
+    if ($from.parent.attrs.grezzo) {
+      this.avvisa('le tabelle e il codice non possono avere citazioni');
+      return false;
+    }
+    const k = $from.parentOffset;
+    const testo = $from.parent.textContent;
+    // Subito dopo (o dentro) una citazione: si aggiunge a quella, "[@a; @b]".
+    const vicina = trovaCitazioni(testo).find((c) => c.fine === k || (c.inizio < k && k < c.fine));
+    const md = state.schema.marks.md.create();
+    let tr;
+    if (vicina) {
+      if (vicina.voci.some((v) => v.codice === codice)) {
+        view.focus();
+        return true;
+      }
+      const dove = $from.start() + vicina.fine - 1;
+      tr = state.tr.insert(dove, state.schema.text(`; @${codice}`, [md]));
+      tr.setSelection(TextSelection.create(tr.doc, $from.start() + vicina.fine + codice.length + 3));
+    } else {
+      // Dopo una parola ci va uno spazio prima della parentesi.
+      const prima = testo[k - 1];
+      const segno = (prima && /[\p{L}\p{N}]/u.test(prima) ? ' ' : '') + `[@${codice}]`;
+      tr = state.tr.insert(to, state.schema.text(segno, [md]));
+      tr.setSelection(TextSelection.create(tr.doc, to + segno.length));
+    }
+    this.nucleo.chiudiPasso();
+    view.dispatch(tr);
+    view.focus();
     return true;
   }
 
