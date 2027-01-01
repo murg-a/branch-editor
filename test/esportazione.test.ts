@@ -62,10 +62,10 @@ describe('documento da esportare', () => {
     expect(a.corpo).not.toContain('<nav>');
     expect(a.corpo).toContain('<h1 id="c1">Origini</h1>');
     expect(a.css).toContain('body > main { break-before: auto !important; }');
-    const due = doc('---\ntitle: T\nauthor: [Andre Murgia, Elisa Carboni]\n---\n\nTesto.\n');
-    expect(paginaDaEsportare(due, PREDEFINITE).corpo).toContain('<div class="au">Andre Murgia<br>Elisa Carboni</div>');
-    expect(paginaDaEsportare(due, predefinite('rapporto')).corpo).toContain('<div class="da">Andre Murgia<br>Elisa Carboni</div>');
-    expect(paginaDaEsportare(due, predefinite('articolo')).corpo).toContain('<div class="au">Andre Murgia e Elisa Carboni</div>');
+    const due = doc('---\ntitle: T\nauthor: [Ada Bianchi, Ugo Neri]\n---\n\nTesto.\n');
+    expect(paginaDaEsportare(due, PREDEFINITE).corpo).toContain('<div class="au">Ada Bianchi<br>Ugo Neri</div>');
+    expect(paginaDaEsportare(due, predefinite('rapporto')).corpo).toContain('<div class="da">Ada Bianchi<br>Ugo Neri</div>');
+    expect(paginaDaEsportare(due, predefinite('articolo')).corpo).toContain('<div class="au">Ada Bianchi e Ugo Neri</div>');
     const n = paginaDaEsportare(d, predefinite('narrativa'));
     expect(n.css).toContain('size:A5');
     expect(paginaDaEsportare(d, { ...predefinite('rapporto'), frontespizio: false, indice: false }).css).toContain('break-before: auto !important');
