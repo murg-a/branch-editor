@@ -256,3 +256,14 @@
   position: relative; top: -.62em; padding: 0 1px 0 2px; font-variant-numeric: tabular-nums;
 }
 .app:not(.struttura) .editor-branch .richiamo:hover::after { text-decoration: underline; }
+
+/* Citazioni: [@rossi2020, p. 12] si vede composta, "(Rossi 2020, p. 12)", nel carattere del testo,
+   con un filetto sottile sotto. Una fonte che manca ha il filetto d'accento tratteggiato. */
+.app:not(.struttura) .editor-branch .citazione { font-size: 0; cursor: pointer; }
+.app:not(.struttura) .editor-branch .citazione * { font-size: 0; }
+.app:not(.struttura) .editor-branch .citazione::after {
+  content: attr(data-testo); font-size: var(--testo); color: var(--inchiostro);
+  text-decoration: underline; text-decoration-color: var(--filetto); text-decoration-thickness: 1px; text-underline-offset: 3px;
+}
+.app:not(.struttura) .editor-branch .citazione:hover::after { text-decoration-color: var(--tenue); }
+.app:not(.struttura) .editor-branch .citazione.mancante::after { text-decoration-color: var(--accento); text-decoration-style: dashed; }

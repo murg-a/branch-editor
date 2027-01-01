@@ -47,7 +47,9 @@ export type Comando =
   /** Molti testi cambiati insieme (Sostituisci tutto della ricerca): un solo passo di annulla. */
   | { nome: 'SostituisciTesti'; cambi: readonly { elemento: Id; paragrafo?: Id; dove: 'centro' | 'titolo' | 'alternativa' | 'attesa'; testo: string }[]; note?: NoteDelFile }
   /** Le note in fondo al file e quelle nascoste, preparate da chi sa leggere il markdown. */
-  | { nome: 'AggiornaNote'; note: NoteDelFile; /** per unire le battute nella stessa nota */ etichetta?: string };
+  | { nome: 'AggiornaNote'; note: NoteDelFile; /** per unire le battute nella stessa nota */ etichetta?: string }
+  /** L'intestazione del file (titolo, fonti…), preparata da chi sa leggere lo YAML. */
+  | { nome: 'ScriviIntestazione'; intestazione: Blocco | null };
 
 export interface NoteDelFile {
   note: readonly Blocco[];
@@ -229,6 +231,11 @@ export class Nucleo {
     switch (c.nome) {
       case 'SostituisciDocumento':
         return [c.documento, undefined];
+
+      case 'ScriviIntestazione': {
+        if (c.intestazione === d.intestazione || (c.intestazione && d.intestazione && c.intestazione.testo === d.intestazione.testo)) return [d, undefined];
+        return [{ ...d, intestazione: c.intestazione }, undefined];
+      }
 
       case 'AggiornaNote': {
         if (c.note.note === d.note && c.note.noteNascoste === d.noteNascoste) return [d, undefined];

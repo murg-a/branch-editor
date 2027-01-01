@@ -19,8 +19,8 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | Pezzo | Cosa porta | Stato |
 |---|---|---|
 | 1. Cerca e sostituisci | Ctrl+F / Ctrl+H; ambiti Testo / Con alternative / Tutto (anche In attesa); maiuscole, parole intere; risultato in un'alternativa = anteprima accanto, centro invariato; Mappa attenua le schede non trovate; «Tutti» in un solo Ctrl+Z (`npm run prova:ricerca`) | fatto |
-| 2. Note | Pannello destro (Fonti · Note), Ctrl+Alt+F inserisce una nota, richiami come numeretti, numeri rifatti nell'ordine del testo principale, note delle alternative grigie e nascoste nel file, note senza richiamo da eliminare, ricerca nelle note (`npm run prova:note`) | in prova |
-| 3. Fonti e bibliografia | Scheda Fonti, a mano / DOI / .bib, citare con un clic | da fare |
+| 2. Note | Pannello destro (Fonti · Note), Ctrl+Alt+F inserisce una nota, richiami come numeretti, numeri rifatti nell'ordine del testo principale, note delle alternative grigie e nascoste nel file, note senza richiamo da eliminare, ricerca nelle note (`npm run prova:note`) | fatto |
+| 3. Fonti e bibliografia | Scheda Fonti (Ctrl+Alt+B), fonti a mano / con il DOI / da un file .bib salvate nell'intestazione del .md, clic per citare, citazioni composte nel foglio (Rossi 2020, p. 12), ×n citazioni, anteprima della bibliografia, citazioni senza fonte segnalate (`npm run prova:fonti`) | in prova |
 | 4. Esporta in PDF | Finestra di esportazione, quattro stili, anteprima a pagine | da fare |
 | 5. Esporta in Word e ODT | Stessa finestra | da fare |
 | 6. Cronologia | Versioni automatiche e ★, differenze, recupera come alternativa | da fare |
@@ -46,17 +46,21 @@ Una cartella per modulo, con i nomi della specifica. Ogni modulo usa solo gli st
 ```
 src/
   nucleo/modello        documento = pila di titoli e righe; riga = sinistra[] + centro + destra[]
-  nucleo/comandi        i comandi (per ora 23, con AggiornaNote) + annulla/ripeti illimitato e raggruppato
+  nucleo/comandi        i comandi (per ora 24, con AggiornaNote e ScriviIntestazione) + annulla/ripeti illimitato e raggruppato
   nucleo/calcoli        conteggi del solo tronco, titolo del documento, numeri §, indice
   motori/traduttore-md  .md → documento → .md, con le riparazioni; testo visibile (senza segni);
                         note: leggere, scrivere, numerare, nascondere quelle delle alternative
+  motori/bibliografia   fonti nell'intestazione (CSL), citazioni Pandoc composte, voci di
+                        bibliografia, lettura di .bib e dei dati di un DOI
   motori/temi           colori dei tre temi, caratteri, misure svizzere
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
   servizi/ricerca       cerca nel testo, con le alternative o in tutto; prepara le sostituzioni
+  servizi/fonti         chiede a doi.org i dati di un DOI; sceglie un file .bib
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
   viste/indice          pannello Indice: vai, richiudi, sposta capitoli interi
   viste/note            pannello Note: note numerate, delle alternative, senza richiamo
+  viste/fonti           scheda Fonti: elenco, aggiungi (a mano, DOI, .bib), modifica, anteprima bibliografia
   guscio                testata, barra in basso, Aspetto, passaggio Testo/Mappa, Ctrl+K, concentrazione,
                         riquadro Cerca e sostituisci (Ctrl+F, Ctrl+H)
 test/
@@ -82,6 +86,9 @@ Chrome ed Edge; dove manca, "Salva" scarica una copia. Le prove automatiche apro
   Ctrl+H: cerca e sostituisci (Invio sostituisce quello di adesso, Ctrl+Invio tutti).
 - Ctrl+Alt+F: nota nel punto dove scrivi (si scrive nel pannello Note). Ctrl+Alt+N: pannello Note.
   Clic sul numeretto: apre la nota; Esc nella nota torna al testo; ⌫ dopo il numeretto lo cancella.
+- Ctrl+Alt+B: scheda Fonti. Clic su una fonte: la cita dove scrivi (accanto a una citazione la
+  allunga: [@a; @b]). Nel foglio la citazione si vede composta, (Rossi 2020, p. 12); clic su di
+  essa apre la fonte. Nel file resta [@codice, p. 12].
 - Ctrl+\\: pannello Indice. Sull'Indice: trascina un titolo per spostare il capitolo intero,
   oppure Alt+↑ / Alt+↓; ← → richiudono e riaprono.
 - Ctrl+Alt+S: vista Struttura (numeri § e 1.1, segni del markdown visibili; monospazio in Aa).

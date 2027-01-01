@@ -1,7 +1,7 @@
 /* Pannello Note: a destra, come l'Indice a sinistra (colore del foglio, filetto, niente ombra).
    È più largo (304 px) perché ci si scrive. Il numero nel margine, il testo nel carattere del foglio. */
 
-.pannello-note { right: 0; width: 304px; border-left: 1px solid var(--filetto); }
+.pannello-destro { right: 0; width: 304px; border-left: 1px solid var(--filetto); }
 .lista-note { list-style: none; margin: 0; padding: 8px 0 16px; overflow-y: auto; flex: 1 1 0; }
 .nota { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: start; padding: 8px 16px 8px 8px; border-left: 2px solid transparent; }
 .nota:focus-within { border-left-color: var(--accento); background: color-mix(in srgb, var(--tenue) 7%, transparent); }
@@ -37,5 +37,5 @@ button.numero-nota:hover { text-decoration: underline; }
   .area.con-note.con-ricerca .scorrimento { right: 304px; }
 }
 @media (max-width: 640px) {
-  .pannello-note { width: min(320px, 90vw); }
+  .pannello-destro { width: min(320px, 90vw); }
 }

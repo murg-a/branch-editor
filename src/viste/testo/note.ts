@@ -74,6 +74,7 @@ export function creaRichiami(apri: (etichetta: string) => void) {
             decorations: (s) => NOTE.getState(s),
             handleKeyDown(view: EditorView, e: KeyboardEvent) {
               if (e.ctrlKey || e.metaKey || e.altKey) return false;
+              if (document.querySelector('.app.struttura')) return false;
               const s = view.state;
               const salta = (lato: -1 | 1) => {
                 const r = richiamoAccanto(s, lato);

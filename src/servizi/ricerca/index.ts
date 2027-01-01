@@ -56,7 +56,8 @@ export function trovaInTesto(testo: string, cerca: string, o: Pick<Opzioni, 'mai
   const c = o.maiuscole ? cerca : minuscolo(cerca);
   const out: [number, number][] = [];
   // I richiami delle note ([^n-ab12]) nel foglio sono numeretti: dentro non si cerca.
-  const richiami = testo.includes('[^') ? [...testo.matchAll(/\[\^[^\]\s]+\](?!:)/g)].map((m) => [m.index!, m.index! + m[0].length]) : [];
+  // Lo stesso per le citazioni [@rossi2020], che nel foglio si vedono composte.
+  const richiami = testo.includes('[^') || testo.includes('@') ? [...testo.matchAll(/\[\^[^\]\s]+\](?!:)|\[[^[\]\n]*@[^[\]\n]*\](?!\()/g)].map((m) => [m.index!, m.index! + m[0].length]) : [];
   let i = 0;
   for (;;) {
     const k = t.indexOf(c, i);

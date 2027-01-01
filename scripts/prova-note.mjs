@@ -59,16 +59,16 @@ verifica('il richiamo occupa poco spazio (non si vede [^n-a])', largo < 14, Stri
 // 2. Pannello Note.
 await page.keyboard.press('Control+Alt+n');
 await pausa(300);
-verifica('Ctrl+Alt+N apre il pannello Note', await page.isVisible('.pannello-note'));
-const elenco = await page.$$eval('.pannello-note .nota', (l) => l.map((x) => x.querySelector('.numero-nota').textContent + ':' + x.querySelector('textarea').value));
+verifica('Ctrl+Alt+N apre il pannello Note', await page.isVisible('.pannello-destro'));
+const elenco = await page.$$eval('.pannello-destro .nota', (l) => l.map((x) => x.querySelector('.numero-nota').textContent + ':' + x.querySelector('textarea').value));
 verifica('note del testo numerate, poi quella dell’alternativa senza numero', JSON.stringify(elenco) === JSON.stringify(['1:Prima nota.', '2:Seconda nota.', '3:Terza nota.', '–:Nota dell\'alternativa.']), JSON.stringify(elenco));
 verifica('la nota dell’alternativa dice dove sta', /In un’alternativa: Una versione diversa/.test(await page.textContent('.nota-alternativa .dove-nota')));
-const sovrapposto = await page.evaluate(() => document.querySelector('.foglio').getBoundingClientRect().right > document.querySelector('.pannello-note').getBoundingClientRect().left + 1);
+const sovrapposto = await page.evaluate(() => document.querySelector('.foglio').getBoundingClientRect().right > document.querySelector('.pannello-destro').getBoundingClientRect().left + 1);
 verifica('il pannello non copre il foglio', !sovrapposto);
 await foto('1-pannello');
 
 // 3. Scrivere una nota nel pannello cambia il file; Ctrl+Z torna indietro.
-await page.click('.pannello-note .nota:nth-child(2) textarea');
+await page.click('.pannello-destro .nota:nth-child(2) textarea');
 await page.keyboard.press('End');
 await page.keyboard.type(' Con aggiunta');
 await pausa(300);
@@ -128,7 +128,7 @@ await page.evaluate(() => {
   n.esegui({ nome: 'SpostaParagrafo', paragrafo: primo.centro.id, verso: { dopo: c[c.length - 1].id } }, 'prova');
 });
 await pausa(400);
-const primi = await page.$$eval('.pannello-note .nota-testo textarea', (l) => l.map((x) => x.value));
+const primi = await page.$$eval('.pannello-destro .nota-testo textarea', (l) => l.map((x) => x.value));
 verifica('spostato il primo paragrafo in fondo: «Terza nota» diventa la 1', primi[0] === 'Terza nota.', JSON.stringify(primi));
 verifica('nel foglio i numeretti restano 1 2 3 4 in ordine', JSON.stringify(await numeretti()) === '["1","2","3","4"]');
 await page.keyboard.press('Control+z');
@@ -141,7 +141,7 @@ await page.evaluate(() => {
   n.esegui({ nome: 'ScorriRiga', riga: r.id, lato: 'destra' }, 'prova');
 });
 await pausa(400);
-const dopo = await page.$$eval('.pannello-note .nota', (l) => l.map((x) => x.querySelector('.numero-nota').textContent + ':' + x.querySelector('textarea').value.slice(0, 12)));
+const dopo = await page.$$eval('.pannello-destro .nota', (l) => l.map((x) => x.querySelector('.numero-nota').textContent + ':' + x.querySelector('textarea').value.slice(0, 12)));
 verifica('alternativa al centro: la sua nota ha il numero 3', dopo[2].startsWith('3:Nota dell'), JSON.stringify(dopo));
 verifica('la nota del vecchio centro diventa grigia', dopo.some((x) => x.startsWith('–:Terza nota')), JSON.stringify(dopo));
 f = await file();
@@ -160,8 +160,8 @@ await page.evaluate(() => {
 await page.keyboard.press('Backspace');
 await pausa(300);
 verifica('⌫ dopo il numeretto lo cancella intero', !(await file()).includes('fonte[^n-a]') && (await file()).includes('fonte e poi'));
-verifica('la nota resta, «senza richiamo»', (await page.$$eval('.pannello-note .nota-orfana textarea', (l) => l.map((x) => x.value))).join() === 'Prima nota.');
-await page.click('.pannello-note .nota-orfana .elimina-nota');
+verifica('la nota resta, «senza richiamo»', (await page.$$eval('.pannello-destro .nota-orfana textarea', (l) => l.map((x) => x.value))).join() === 'Prima nota.');
+await page.click('.pannello-destro .nota-orfana .elimina-nota');
 await pausa(300);
 verifica('«Elimina» la toglie dal file', !(await file()).includes('Prima nota.'));
 await page.keyboard.press('Control+z');
@@ -199,7 +199,7 @@ await pausa(300);
 verifica('la ricerca trova nella nota', (await page.textContent('.ricerca-elenco')).includes('Nota'));
 await page.click('.ricerca-elenco button:has-text("Seconda")');
 await pausa(300);
-verifica('e apre il pannello Note', await page.isVisible('.pannello-note'));
+verifica('e apre il pannello Note', await page.isVisible('.pannello-destro'));
 await foto('3-ricerca');
 await page.keyboard.press('Escape');
 
@@ -212,7 +212,7 @@ verifica('salva e riapri: file identico', (await file()) === f);
 // 13. Mappa: il pannello Note resta e funziona.
 await page.keyboard.press('Control+2');
 await pausa(400);
-verifica('nella Mappa il pannello Note resta aperto', await page.isVisible('.pannello-note'));
+verifica('nella Mappa il pannello Note resta aperto', await page.isVisible('.pannello-destro'));
 await foto('4-mappa');
 
 verifica('nessun errore nella pagina', errori.length === 0, errori.join(' | '));

@@ -1,4 +1,4 @@
-// Pannello Note (a destra, scheda accanto a Fonti): le note si scrivono qui, accanto al testo.
+// Scheda Note del pannello destro (accanto a Fonti): le note si scrivono qui, accanto al testo.
 // - in alto le note del testo principale, numerate nell'ordine in cui sono richiamate: se sposti
 //   un paragrafo i numeri si rifanno da soli;
 // - poi quelle richiamate solo da alternative (grigie, senza numero: non vanno nell'esportazione);
@@ -18,7 +18,6 @@ export interface PropsNote {
   apri: { etichetta: string; scrivi: boolean; giro: number } | null;
   /** Porta il cursore del testo dopo il richiamo; false se il richiamo non è nel testo principale. */
   vaiAlRichiamo: (etichetta: string) => boolean;
-  chiudi: () => void;
 }
 
 type Gruppo = 'testo' | 'alternativa' | 'orfana';
@@ -119,20 +118,7 @@ export function PannelloNote(p: PropsNote) {
   );
 
   return (
-    <aside className="pannello pannello-note" aria-label="Note">
-      <div className="schede-pannello" role="tablist">
-        <button className="scheda-pannello consiglio consiglio-giu" role="tab" aria-selected="false" disabled data-consiglio="Fonti e bibliografia · arrivano con il prossimo pezzo">
-          Fonti
-        </button>
-        <button className="scheda-pannello" role="tab" aria-selected="true">
-          Note
-        </button>
-        <button className="chiudi-pannello consiglio consiglio-giu" aria-label="Chiudi le note" data-consiglio="Chiudi · Ctrl+Alt+N" onClick={p.chiudi}>
-          <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-            <path d="M1 1l8 8M9 1l-8 8" />
-          </svg>
-        </button>
-      </div>
+    <>
       {note.length === 0 ? (
         <p className="indice-vuoto">
           Ancora nessuna nota. Per aggiungerne una metti il cursore nel punto del testo e premi <kbd>Ctrl+Alt+F</kbd> (o clic destro › Nota).
@@ -160,7 +146,7 @@ export function PannelloNote(p: PropsNote) {
         </ol>
       )}
       <p className="aiuto-indice">Ctrl+Alt+F aggiunge una nota dove scrivi · Esc torna al testo · in esportazione diventano note di chiusura</p>
-    </aside>
+    </>
   );
 }
 

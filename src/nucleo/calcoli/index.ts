@@ -15,6 +15,7 @@ export function testoLeggibile(md: string): string {
   return md
     .replace(/^#{1,6}[ \t]+/gm, '')
     .replace(/\[\^[^\]\s]+\]/g, '') // richiami di nota
+    .replace(/\[[^[\]\n]*@[^[\]\n]*\](?!\()/g, '') // citazioni [@rossi2020, p. 3]
     .replace(/!?\[([^\]\n]*)\]\([^)\n]*\)/g, '$1') // link e immagini: resta il testo
     .replace(/^\s{0,3}(?:[-*+]|\d+[.)])[ \t]+/gm, '') // segni degli elenchi
     .replace(/^\s{0,3}>[ \t]?/gm, '') // citazioni
