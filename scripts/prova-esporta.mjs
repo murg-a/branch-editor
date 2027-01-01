@@ -179,6 +179,13 @@ const perso = await page.evaluate(async () => {
   return mancanti.length;
 });
 verifica('nessun paragrafo perso nell’impaginazione', perso === 0, `${perso} mancanti`);
+// Rapporto e Articolo sui testi lunghi facevano fermare Paged.js 0.5.0 (corretto in impaginatore.ts).
+for (const nome of ['Rapporto', 'Articolo']) {
+  await page.click(`.stile:has-text("${nome}") input`);
+  await impaginato(180000);
+  const t = await page.textContent('.conteggio-pagine');
+  verifica(`documento lungo nello stile ${nome}`, !t.includes('fermata') && (await numeroPagine()) > 60, t.split('·')[0].trim());
+}
 await foto('2-lungo');
 await page.keyboard.press('Escape');
 

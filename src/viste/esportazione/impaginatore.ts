@@ -14,7 +14,22 @@ const DOPO = 'if(e.previousSibling&&e.previousSibling.dataset&&e.previousSibling
 const PRIMA2 = 'let e=$(c,a,!0);!e||e.dataset.splitFrom?u=!1:(m=c,c=e)';
 const DOPO2 = 'let e=$(c,a,!0);!e||!e.dataset||e.dataset.splitFrom?u=!1:(m=c,c=e)';
 
-/** Vero se le correzioni sono applicate (le prove lo controllano). */
-export const CORRETTO = codice.includes(PRIMA) && codice.includes(PRIMA2);
-export const IMPAGINATORE = codice.replace(PRIMA, DOPO).replace(PRIMA2, DOPO2);
-if (!CORRETTO) console.warn('Impaginatore: le correzioni di Paged.js non si applicano (versione cambiata?)');
+let pronto: string | null = null;
+
+/**
+ * Il codice corretto, fatto la prima volta che serve (farlo subito lascerebbe nel file unico
+ * tre copie di Paged.js: il minificatore calcola le sostituzioni in anticipo).
+ */
+export function impaginatore(): string {
+  if (pronto === null) pronto = correggi(codice);
+  return pronto;
+}
+
+// Il codice passa per un solo punto (qui): se comparisse più volte, il minificatore lo
+// ricopierebbe per intero a ogni uso.
+function correggi(c: string): string {
+  const parti = c.split(PRIMA);
+  const fuori = parti.join(DOPO).split(PRIMA2);
+  if (parti.length !== 2 || fuori.length !== 2) console.warn('Impaginatore: le correzioni di Paged.js non si applicano (versione cambiata?)');
+  return fuori.join(DOPO2);
+}

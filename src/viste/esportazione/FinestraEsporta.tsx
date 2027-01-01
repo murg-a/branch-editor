@@ -9,7 +9,7 @@ import type { Nucleo } from '../../nucleo/comandi';
 import type { Documento } from '../../nucleo/modello';
 import { CSS_CARATTERI } from '../../motori/temi/caratteri';
 import { STILI, predefinite, leggiDati, leggiImpostazioni, paginaDaEsportare, scriviDato, scriviImpostazioni, type DatiDocumento, type Impostazioni } from '../../servizi/esportazione';
-import { IMPAGINATORE } from './impaginatore';
+import { impaginatore } from './impaginatore';
 import './esportazione.css';
 
 export interface PropsEsporta {
@@ -38,7 +38,7 @@ function paginaIframe(corpo: string, css: string, titolo: string, lingua: string
 <style>${css}</style>
 <style media="screen">:root{--scrivania:${scrivania}}${SCHERMO}</style>
 <script>window.addEventListener('error',function(e){parent.postMessage({branchErrore:String(e.message||e)},'*')});window.addEventListener('unhandledrejection',function(e){parent.postMessage({branchErrore:String(e.reason&&e.reason.message||e.reason)},'*')});window.PagedConfig={auto:true,after:function(r){parent.postMessage({branchImpaginato:true,pagine:r&&r.total||document.querySelectorAll('.pagedjs_page').length},'*')}};</script>
-<script>${IMPAGINATORE.replace(/<\/script/gi, '<\\/script')}</script>
+<script>${impaginatore().replace(/<\/script/gi, '<\\/script')}</script>
 </head><body>${corpo}</body></html>`;
 }
 
