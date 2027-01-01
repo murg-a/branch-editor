@@ -49,7 +49,13 @@ export type Comando =
   /** Le note in fondo al file e quelle nascoste, preparate da chi sa leggere il markdown. */
   | { nome: 'AggiornaNote'; note: NoteDelFile; /** per unire le battute nella stessa nota */ etichetta?: string }
   /** L'intestazione del file (titolo, fonti…), preparata da chi sa leggere lo YAML. */
-  | { nome: 'ScriviIntestazione'; intestazione: Blocco | null };
+  | { nome: 'ScriviIntestazione'; intestazione: Blocco | null }
+  /** Un paragrafo di una versione passata torna come alternativa nella sua riga (o In attesa, se riga è null). */
+  | { nome: 'RecuperaComeRamo'; paragrafo: Paragrafo; riga: Id | null }
+  /** Una riga o un titolo di una versione passata tornano al loro posto nel tronco (null = all'inizio). */
+  | { nome: 'RimettiElemento'; elemento: Elemento; dopo: Id | null }
+  /** Tutto il documento torna com'era in una versione passata. Si può annullare. */
+  | { nome: 'RipristinaVersione'; documento: Documento };
 
 export interface NoteDelFile {
   note: readonly Blocco[];
@@ -235,6 +241,24 @@ export class Nucleo {
       case 'ScriviIntestazione': {
         if (c.intestazione === d.intestazione || (c.intestazione && d.intestazione && c.intestazione.testo === d.intestazione.testo)) return [d, undefined];
         return [{ ...d, intestazione: c.intestazione }, undefined];
+      }
+
+      case 'RipristinaVersione':
+        this.registraCodici(c.documento);
+        return [c.documento, undefined];
+
+      case 'RecuperaComeRamo': {
+        if (!c.paragrafo.testo.trim()) rifiuta('un paragrafo vuoto non si recupera');
+        const { spazioDopo: _s, idNelFile: _n, ...vecchio } = c.paragrafo as ParagrafoInAttesa;
+        const p: Paragrafo = { ...vecchio, id: nuovoId('p', this.usati) };
+        if (c.riga === null) return [{ ...d, attesa: [...d.attesa, p] }, p.id];
+        const [r, i] = riga(d, c.riga);
+        return [conRiga(d, i, { ...r, destra: [p, ...r.destra] }), p.id];
+      }
+
+      case 'RimettiElemento': {
+        const nuovo = this.conCodiciNuovi(c.elemento);
+        return [inserisci(d, c.dopo === null ? 0 : indice(d, c.dopo) + 1, nuovo), nuovo.id];
       }
 
       case 'AggiornaNote': {
