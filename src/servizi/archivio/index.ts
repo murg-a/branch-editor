@@ -13,6 +13,7 @@ export type Modo = 'diretto' | 'scaricato';
 // Le finestre "Apri" e "Salva" partono da Documenti (poi ricordano l'ultima cartella usata):
 // il browser rifiuta le cartelle "di sistema", come la cartella Home stessa o quelle dei programmi.
 const TIPI = [{ description: 'Documento Branch (markdown)', accept: { 'text/markdown': ['.md'] } }];
+const TIPI_APRI = [{ description: 'Documenti e pacchetti di Branch', accept: { 'text/markdown': ['.md', '.markdown'], 'application/zip': ['.zip'] } }];
 
 function incorniciata(): boolean {
   try {
@@ -37,15 +38,35 @@ export function spiegaModo(): string {
   return 'Questo browser non permette il salvataggio diretto: si salva scaricando una copia.';
 }
 
-export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
+/** Un file aperto: un documento, o un pacchetto .zip (documento e immagini) da aprire con chi lo sa leggere. */
+export type Aperto = { testo: string; posto: Posto } | { pacchetto: Uint8Array; nome: string };
+
+const ePacchetto = (f: File) => /\.zip$/i.test(f.name) || f.type === 'application/zip';
+
+async function leggiFile(f: File, maniglia?: any): Promise<Aperto> {
+  if (ePacchetto(f)) return { pacchetto: new Uint8Array(await f.arrayBuffer()), nome: f.name };
+  // Il permesso di scrivere si chiede subito (serve un gesto della persona): poi il
+  // salvataggio automatico può riscrivere il file senza domande.
+  if (maniglia) await permesso(maniglia, true);
+  return { testo: await f.text(), posto: { nome: f.name, maniglia } };
+}
+
+/** Un file lasciato cadere sulla pagina; null se non è un documento né un pacchetto. */
+export async function apriTrascinato(x: DataTransferItem): Promise<Aperto | null> {
+  // La maniglia va chiesta subito, prima di ogni attesa: dopo, il browser dimentica che cosa è caduto.
+  const conManiglia = salvataggioDirettoDisponibile() ? (x as any).getAsFileSystemHandle?.() : null;
+  const f = x.getAsFile();
+  if (!f || !(ePacchetto(f) || /\.(md|markdown|txt)$/i.test(f.name))) return null;
+  const h = await Promise.resolve(conManiglia).catch(() => null);
+  return leggiFile(f, h?.kind === 'file' ? h : undefined);
+}
+
+export async function apri(): Promise<Aperto | null> {
   if (salvataggioDirettoDisponibile()) {
     try {
-      const [h] = await (window as any).showOpenFilePicker({ types: TIPI, excludeAcceptAllOption: false, startIn: 'documents', id: 'branch' });
+      const [h] = await (window as any).showOpenFilePicker({ types: TIPI_APRI, excludeAcceptAllOption: false, startIn: 'documents', id: 'branch' });
       const f: File = await h.getFile();
-      // Il permesso di scrivere si chiede subito (serve un gesto della persona): poi il
-      // salvataggio automatico può riscrivere il file senza domande.
-      await permesso(h, true);
-      return { testo: await f.text(), posto: { nome: f.name, maniglia: h } };
+      return await leggiFile(f, h);
     } catch (e: any) {
       if (e?.name === 'AbortError') return null;
       // Bloccato (es. dentro una pagina incorniciata): si passa al metodo classico.
@@ -54,16 +75,16 @@ export async function apri(): Promise<{ testo: string; posto: Posto } | null> {
   return new Promise((ok) => {
     const input = document.createElement('input');
     input.type = 'file';
-    input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+    input.accept = '.md,.markdown,.txt,.zip,text/markdown,text/plain,application/zip';
     input.onchange = async () => {
       const f = input.files?.[0];
-      ok(f ? { testo: await f.text(), posto: { nome: f.name } } : null);
+      ok(f ? await leggiFile(f) : null);
     };
     input.click();
   });
 }
 
-export async function salva(posto: Posto | null, testo: string): Promise<{ posto: Posto; modo: Modo } | null> {
+export async function salva(posto: Posto | null, testo: string, daQui?: any): Promise<{ posto: Posto; modo: Modo } | null> {
   if (posto?.maniglia) {
     try {
       await permesso(posto.maniglia, true); // dopo una riapertura il browser chiede di nuovo
@@ -75,13 +96,14 @@ export async function salva(posto: Posto | null, testo: string): Promise<{ posto
       if (e?.name === 'AbortError') return null;
     }
   }
-  return salvaConNome(testo, posto?.nome ?? 'senza-titolo.md');
+  return salvaConNome(testo, posto?.nome ?? 'senza-titolo.md', daQui);
 }
 
-export async function salvaConNome(testo: string, nome: string): Promise<{ posto: Posto; modo: Modo } | null> {
+/** daQui: la cartella da cui parte la finestra (quella della Libreria), se c'è. */
+export async function salvaConNome(testo: string, nome: string, daQui?: any): Promise<{ posto: Posto; modo: Modo } | null> {
   if (salvataggioDirettoDisponibile()) {
     try {
-      const h = await (window as any).showSaveFilePicker({ suggestedName: nome, types: TIPI, startIn: 'documents', id: 'branch' });
+      const h = await (window as any).showSaveFilePicker({ suggestedName: nome, types: TIPI, startIn: daQui ?? 'documents', id: 'branch' });
       const w = await h.createWritable();
       await w.write(testo);
       await w.close();
@@ -121,7 +143,7 @@ export async function scriviSulFile(posto: Posto | null, testo: string): Promise
   }
 }
 
-/** Rilegge un file già aperto prima (dai recenti). */
+/** Rilegge un file già aperto prima (dai recenti, dalla Libreria). */
 export async function rileggi(maniglia: any): Promise<string | null> {
   try {
     if (!(await permesso(maniglia, true))) return null;

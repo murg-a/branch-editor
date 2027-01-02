@@ -8,6 +8,7 @@ import { cssStile, stileDa } from '../../motori/temi/esportazione';
 import { componi, firma } from './composto';
 import { blocchiInHtml, esc, pezziInHtml } from './html';
 import type { Impostazioni } from './impostazioni';
+import type { Blocco, Pezzo } from './markdown';
 
 export interface PaginaEsportata {
   /** Il contenuto di <body>. */
@@ -20,9 +21,46 @@ export interface PaginaEsportata {
   conteggi: { paragrafi: number; note: number; fonti: number; figure: number };
 }
 
-export function paginaDaEsportare(d: Documento, imp: Impostazioni, nomeFile?: string): PaginaEsportata {
+/** I blocchi con gli indirizzi delle immagini tradotti; quelle che non ci sono finiscono in mancano. */
+function conIndirizzi(blocchi: readonly Blocco[], indirizzo: Indirizzo, mancano: Set<string>): Blocco[] {
+  const trova = (src: string): string => {
+    const u = indirizzo(src);
+    if (u === null) mancano.add(src);
+    return u ?? src;
+  };
+  const pezzi = (l: readonly Pezzo[]): Pezzo[] => l.map((p) => (p.t === 'immagine' ? { ...p, src: trova(p.src) } : 'figli' in p ? { ...p, figli: pezzi(p.figli) } : p));
+  return blocchi.map((b): Blocco => {
+    switch (b.b) {
+      case 'paragrafo':
+      case 'titolo':
+        return { ...b, pezzi: pezzi(b.pezzi) };
+      case 'citazione':
+        return { ...b, blocchi: conIndirizzi(b.blocchi, indirizzo, mancano) };
+      case 'elenco':
+        return { ...b, voci: b.voci.map((v) => conIndirizzi(v, indirizzo, mancano)) };
+      case 'tabella':
+        return { ...b, testa: b.testa && b.testa.map(pezzi), righe: b.righe.map((r) => r.map(pezzi)) };
+      case 'figura':
+        return { ...b, src: trova(b.src), didascalia: pezzi(b.didascalia) };
+      default:
+        return b;
+    }
+  });
+}
+
+/** L'indirizzo con cui mostrare un'immagine; null se non si trova. */
+export type Indirizzo = (src: string) => string | null;
+
+export function paginaDaEsportare(d: Documento, imp: Impostazioni, nomeFile?: string, indirizzo?: Indirizzo): PaginaEsportata {
   const stile = stileDa(imp.stile);
   const c = componi(d, imp, nomeFile);
+  if (indirizzo) {
+    const mancano = new Set<string>();
+    c.corpo = conIndirizzi(c.corpo, indirizzo, mancano);
+    c.note = c.note.map((n) => conIndirizzi(n, indirizzo, mancano));
+    c.riassunto = conIndirizzi(c.riassunto, indirizzo, mancano);
+    if (mancano.size) c.avvisi.push(`${mancano.size === 1 ? 'Un’immagine non si trova' : mancano.size + ' immagini non si trovano'}: ${[...mancano].slice(0, 3).join(', ')}${mancano.size > 3 ? '…' : ''}.`);
+  }
   const testo = c.corpo.map((b) => blocchiInHtml([b])).join('\n');
 
   // Note di chiusura: il numero sta in <b> davanti al primo capoverso.

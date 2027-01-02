@@ -23,8 +23,8 @@ più avanti, grafici e slide. Le regole del progetto sono nella *Specifica tecni
 | 3. Fonti e bibliografia | Scheda Fonti (Ctrl+Alt+B), fonti a mano / con il DOI / da un file .bib salvate nell'intestazione del .md, clic per citare, citazioni composte nel foglio (Rossi 2020, p. 12), ×n citazioni, anteprima della bibliografia, citazioni senza fonte segnalate (`npm run prova:fonti`) | fatto |
 | 4. Esporta in PDF | Finestra Esporta (Ctrl+Maiusc+E): i quattro stili Accademico, Rapporto, Articolo, Narrativa; dati del documento; apertura, indice con i numeri di pagina, numeri di capitoli e figure; bibliografia citate/tutte/nessuna; anteprima a pagine (Paged.js) che è anche quello che si stampa in PDF; scelte salvate nel file, «Esporta di nuovo» (`npm run prova:esporta`) | fatto |
 | 5. Esporta in Word e ODT | Stessa finestra e stessi quattro stili; file da modificare con stili veri (Titolo 1, Corpo del testo, Citazione…), indice, note di chiusura, numeri dei capitoli e didascalie veri, caratteri dentro il file | fatto |
-| 6. Cronologia | Pannello Cronologia (Ctrl+Alt+H): una versione a ogni salvataggio, ogni 10 minuti circa e a inizio lavoro; nomi con ★; confronto con il testo di adesso, parola per parola; recupera un paragrafo come alternativa o al suo posto; ripristina tutto. Nel browser, non nel file (`npm run prova:cronologia`) | in prova |
-| 7. Libreria e immagini | Libreria nel pannello sinistro, immagini nella cartella accanto al .md, pacchetto .zip | da fare |
+| 6. Cronologia | Pannello Cronologia (Ctrl+Alt+H): una versione a ogni salvataggio, ogni 10 minuti circa e a inizio lavoro; nomi con ★; confronto con il testo di adesso, parola per parola; recupera un paragrafo come alternativa o al suo posto; ripristina tutto. Nel browser, non nel file (`npm run prova:cronologia`) | fatto |
+| 7. Libreria e immagini | Immagini come paragrafi (Ctrl+Alt+I, incolla, trascina), con didascalia e alternative, in Testo, Mappa, Cronologia e nei file esportati; file veri in `immagini/` accanto al .md. Scheda Libreria (Ctrl+Maiusc+\\): i documenti di una cartella, con sottocartelle, cerca, nuovo. Pacchetto .zip: documento e immagini in un file solo (`npm run prova:immagini`) | in prova |
 | 8. Importa da Word e ODT | | da decidere |
 
 ## Fase 0 (prova tecnica, conclusa)
@@ -51,11 +51,18 @@ src/
   motori/traduttore-md  .md → documento → .md, con le riparazioni; testo visibile (senza segni);
                         note: leggere, scrivere, numerare, nascondere quelle delle alternative;
                         intestazione: leggere e cambiare singole chiavi (title, branch: esportazione…)
+                        immagini: didascalia e percorso di un paragrafo-immagine
   motori/bibliografia   fonti nell'intestazione (CSL), citazioni Pandoc composte, voci di
                         bibliografia, lettura di .bib e dei dati di un DOI
   motori/temi           colori dei tre temi, caratteri, misure svizzere; i quattro stili di esportazione
                         (CSS per il PDF, stili-documento.ts per Word e ODT)
   servizi/archivio      apri/salva su disco (salvataggio diretto o download)
+  servizi/immagini      le immagini del documento aperto: dalla cartella, o dal deposito nel browser
+                        (IndexedDB) finché non c'è un file; quelle nuove si scrivono accanto al .md
+                        senza mai coprire un file che c'è già
+  servizi/cartelle      cartelle del computer scelte dalla persona: permesso, elenco dei documenti,
+                        dove sta il file aperto
+  servizi/pacchetto     documento e immagini in un .zip, e ritorno
   servizi/ricerca       cerca nel testo, con le alternative o in tutto; prepara le sostituzioni
   servizi/cronologia    versioni passate nel browser (IndexedDB), sfoltitura, confronto fra due
                         versioni, comandi per recuperare un paragrafo
@@ -66,6 +73,7 @@ src/
   viste/testo           un solo editor Tiptap per tutto il documento
   viste/mappa           tronco su una fascia dritta, righe come file di rami, In attesa
   viste/indice          pannello Indice: vai, richiudi, sposta capitoli interi
+  viste/libreria        scheda Libreria: cartelle e documenti, cerca, nuovo, recenti
   viste/cronologia      pannello Cronologia e, al posto del foglio, la versione a confronto
   viste/note            pannello Note: note numerate, delle alternative, senza richiamo
   viste/esportazione    finestra Esporta: scelte a sinistra, anteprima a pagine a destra, stampa in PDF,
@@ -99,11 +107,15 @@ pubblica `dist` su GitHub Pages (in Settings > Pages la voce Source deve essere 
   Ctrl+H: cerca e sostituisci (Invio sostituisce quello di adesso, Ctrl+Invio tutti).
 - Ctrl+Alt+F: nota nel punto dove scrivi (si scrive nel pannello Note). Ctrl+Alt+N: pannello Note.
   Clic sul numeretto: apre la nota; Esc nella nota torna al testo; ⌫ dopo il numeretto lo cancella.
+- Ctrl+Alt+I: immagine sotto il paragrafo dove scrivi. Si può anche incollare o trascinare sul
+  foglio; il testo sotto è la didascalia. Invio in fondo alla didascalia: un paragrafo sotto;
+  ⌫ nella didascalia vuota toglie l'immagine.
 - Ctrl+Alt+H: Cronologia delle versioni.
 - Ctrl+Maiusc+E: Esporta (PDF, Word, ODT). Per il PDF, nella finestra di stampa scegliere «Salva come PDF».
 - Ctrl+Alt+B: scheda Fonti. Clic su una fonte: la cita dove scrivi (accanto a una citazione la
   allunga: [@a; @b]). Nel foglio la citazione si vede composta, (Rossi 2020, p. 12); clic su di
   essa apre la fonte. Nel file resta [@codice, p. 12].
+- Ctrl+Maiusc+\\: scheda Libreria.
 - Ctrl+\\: pannello Indice. Sull'Indice: trascina un titolo per spostare il capitolo intero,
   oppure Alt+↑ / Alt+↓; ← → richiudono e riaprono.
 - Ctrl+Alt+S: vista Struttura (numeri § e 1.1, segni del markdown visibili; monospazio in Aa).

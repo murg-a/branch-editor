@@ -6,7 +6,7 @@
   background: var(--foglio); color: var(--inchiostro); display: flex; flex-direction: column;
   font: 13px/1.4 var(--carattere-ui);
 }
-.pannello-indice { left: 0; border-right: 1px solid var(--filetto); }
+.pannello-sinistro { left: 0; border-right: 1px solid var(--filetto); }
 
 .schede-pannello { display: flex; align-items: stretch; gap: 16px; height: 40px; padding: 0 8px 0 16px; border-bottom: 1px solid var(--filetto); flex-shrink: 0; }
 .scheda-pannello { font: 600 11px/1 var(--carattere-ui); letter-spacing: .1em; text-transform: uppercase; color: var(--tenue); border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -18,6 +18,7 @@
 .scheda-pannello.consiglio:hover::after { left: 0; transform: none; text-transform: none; letter-spacing: 0; }
 .chiudi-pannello.consiglio:hover::after { left: auto; right: 0; transform: none; }
 
+.corpo-indice { display: flex; flex-direction: column; flex: 1 1 0; min-height: 0; }
 .lista-indice { list-style: none; margin: 0; padding: 8px 0; overflow-y: auto; flex: 1 1 0; }
 .riga-indice { display: flex; align-items: center; position: relative; padding-right: 8px; }
 .riga-indice.preso { opacity: .4; }

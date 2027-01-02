@@ -1,18 +1,22 @@
 // Guscio: mette insieme nucleo, servizi e viste. Testata con il menu del documento, foglio al
 // centro, barra in basso con viste, conteggi e Aspetto. Non contiene regole del documento.
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from 'react';
 import { Nucleo } from '../nucleo/comandi';
 import { documentoVuoto, haAlternative, type Documento, type Id } from '../nucleo/modello';
 import { conteggiTronco, indiceCapitoli, titoloDocumento } from '../nucleo/calcoli';
-import { leggiMarkdown, scriviMarkdown, statoNote, testoVisibile } from '../motori/traduttore-md';
+import { conPercorsi, immaginiDelDocumento, leggiMarkdown, scriviImmagine, scriviMarkdown, statoNote, testoVisibile } from '../motori/traduttore-md';
 import { NOMI_TEMI, TEMI, variabiliCSS, type Aspetto, type NomeTema } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import * as riserva from '../servizi/riserva';
 import * as cronologia from '../servizi/cronologia';
+import * as cartelle from '../servizi/cartelle';
+import * as immagini from '../servizi/immagini';
+import * as pacchetto from '../servizi/pacchetto';
 import { VistaTesto, type AzioneTesto, type ManigliaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
+import { PannelloLibreria } from '../viste/libreria/PannelloLibreria';
 import { PannelloNote } from '../viste/note/PannelloNote';
 import { PannelloCronologia } from '../viste/cronologia/PannelloCronologia';
 import { ConfrontoVersione } from '../viste/cronologia/ConfrontoVersione';
@@ -21,6 +25,8 @@ import { SchedaFonti } from '../viste/fonti/SchedaFonti';
 import { FinestraEsporta } from '../viste/esportazione/FinestraEsporta';
 import { FORMATI, leggiImpostazioni } from '../servizi/esportazione';
 import { PannelloDestro, type SchedaDestra } from './PannelloDestro';
+import { PannelloSinistro, type SchedaSinistra } from './PannelloSinistro';
+import { usaCartella } from './usaCartella';
 import * as servizioFonti from '../servizi/fonti';
 import { STATO_MAPPA_INIZIALE, ZOOM, zoomVicino, type StatoMappa } from '../viste/mappa/geometria';
 import { ElencoComandi, type VoceComando } from './ElencoComandi';
@@ -31,6 +37,7 @@ import { Testata, type TitoloMenu, type VoceMenu } from './Testata';
 import { Barra, type Vista } from './Barra';
 import { leggiPreferenze, salvaPreferenze, type Preferenze } from './preferenze';
 import esempio from '../../test/esempi/01-esempio-specifica.md?raw';
+import molo from '../../test/esempi/immagini/molo-1910.jpg?inline';
 
 /** Con #prove nell'indirizzo si accendono le misure usate dalle prove automatiche. */
 const PROVE = typeof location !== 'undefined' && location.hash.includes('prove');
@@ -67,13 +74,18 @@ export function App() {
   const toccato = useRef(false); // la persona ha già aperto o scritto qualcosa: niente ripresa
   const [recenti, setRecenti] = useState<riserva.Copia[]>([]);
   // Pezzo 5: Indice, Struttura, concentrazione, elenco dei comandi.
-  const [indice, setIndice] = useState(false);
+  // Pannello sinistro: Indice o Libreria (pezzo 7 della fase 2), o chiuso; ricorda l'ultima scheda.
+  const [sinistro, setSinistro] = useState<SchedaSinistra | null>(null);
+  const indice = sinistro === 'indice';
+  const ultimaSinistra = useRef<SchedaSinistra>('indice');
+  if (sinistro) ultimaSinistra.current = sinistro;
   const [concentrazione, setConcentrazione] = useState(false);
   const [comandi, setComandi] = useState(false);
   /** Finestra Esporta aperta; subito = «Esporta di nuovo» (stampa appena impaginato, o salva Word e ODT). */
   const [esporta, setEsporta] = useState<{ subito: boolean } | null>(null);
   const esportaRef = useRef(esporta);
   esportaRef.current = esporta;
+  const [giroLibreria, setGiroLibreria] = useState(0);
   const [attuale, setAttuale] = useState<Id | null>(null);
   const [giroPieghe, setGiroPieghe] = useState(0);
   const piegati = useMemo(() => new Set<Id>(), [versione]); // titoli chiusi, condivisi Testo ↔ Indice
@@ -124,6 +136,26 @@ export function App() {
     setTimeout(() => setAvvisi((a) => a.filter((x) => x.id !== id)), 6000);
   }, []);
 
+  const accanto = usaCartella({
+    nucleo,
+    posto: postoRef,
+    avvisa,
+    riscrivi: async () => {
+      if (!postoRef.current?.maniglia) return;
+      if (await archivio.scriviSulFile(postoRef.current, scriviMarkdown(nucleo.leggi()))) {
+        modificato.current = false;
+        setStato('salvato');
+      }
+    },
+  });
+  // Le immagini del documento di partenza (l'esempio).
+  useMemo(() => {
+    immagini.apri(chiave.current);
+    immagini.rimetti('immagini/molo-1910.jpg', daIndirizzo(molo), true);
+    immagini.seMancaPosto(() => avvisa('Il browser non ha spazio per conservare questa immagine: salva il documento, o esportalo in un pacchetto, prima di chiudere.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // Conteggi e titolo si aggiornano a battitura ferma (dopo 250 ms), non a ogni tasto.
   const attesaDoc = useRef(0);
   useEffect(
@@ -156,6 +188,7 @@ export function App() {
     clearTimeout(attesaCopia.current);
     const d = nucleo.leggi();
     const p = postoRef.current;
+    void immagini.fissa();
     return riserva
       .scrivi({ chiave: chiave.current, nome: p?.nome ?? nomeFile(titoloDocumento(d)), testo: scriviMarkdown(d), quando: Date.now(), salvata, maniglia: p?.maniglia })
       .then(aggiornaRecenti);
@@ -219,11 +252,13 @@ export function App() {
     modificato.current = false;
     setStato('salvato');
     scriviCopia(true);
+    await accanto.dopoSalva(false);
   }
 
   const sostituisci = (documento: ReturnType<typeof documentoVuoto>, p: archivio.Posto | null, s: Stato, k = riserva.nuovaChiave()) => {
     clearTimeout(attesaCopia.current);
     clearTimeout(attesaFile.current);
+    immagini.apri(k);
     nucleo.esegui({ nome: 'SostituisciDocumento', documento }, 'apri');
     chiave.current = k;
     postoRef.current = p;
@@ -235,11 +270,14 @@ export function App() {
     seduta.current = { cominciata: false, ultimaVersione: 0, ultimaModifica: 0 };
     setPassata(null);
     setVersione((v) => v + 1);
+    accanto.aperto();
   };
 
   // Le modifiche sono già nella copia del browser: prima di cambiare documento la si scrive
   // subito e si chiede solo se il file vero resterebbe indietro.
-  const puoiLasciare = () => {
+  const puoiLasciare = async () => {
+    // Il salvataggio automatico può essere ancora in attesa: lo si fa adesso, senza domande.
+    if (modificato.current && prefRef.current.autosalva && postoRef.current?.maniglia) await autosalva();
     if (modificato.current) scriviCopia(false);
     return !modificato.current || window.confirm('Il file non ha le ultime modifiche (restano nella copia del browser, fra i Recenti). Vuoi aprire un altro documento?');
   };
@@ -256,20 +294,49 @@ export function App() {
     if (c && !c.salvata && c.testo !== testo) {
       // La copia ha modifiche che il file non ha: la si lascia nei Recenti, non si sovrascrive.
       carica(testo, p);
+      // Le immagini messe nella copia possono non essere ancora accanto al file.
+      await immagini.copia(c.chiave, chiave.current);
       avvisa(`Nel browser c’è una copia di «${c.nome}» con modifiche non salvate: la trovi nei Recenti.`);
     } else carica(testo, p, 'salvato', c?.chiave ?? (await cronologia.cercaPerFile(p.nome, p.maniglia)) ?? undefined);
     scriviCopia(true);
   };
 
-  const nuovo = () => puoiLasciare() && sostituisci(documentoVuoto(), null, 'nuovo');
-  const apriEsempio = () => puoiLasciare() && carica(esempio, null);
+  /** Un pacchetto .zip: il documento e le sue immagini, non ancora salvati da nessuna parte. */
+  const caricaPacchetto = async (dati: Uint8Array, nome: string) => {
+    try {
+      const x = pacchetto.apri(dati, (t) => immaginiDelDocumento(leggiMarkdown(t).documento));
+      carica(x.testo, { nome: x.nome }, 'nuovo');
+      const g = chiave.current;
+      for (const im of x.immagini) if (g === chiave.current) await immagini.rimetti(im.percorso, new Blob([im.dati as BlobPart]));
+      const n = x.immagini.length;
+      avvisa(`Aperto il pacchetto «${nome}»${n ? (n === 1 ? ', con la sua immagine' : `, con le sue ${n} immagini`) : ''}. Ctrl+S lo salva come documento.`);
+      scriviCopia(false);
+    } catch (e: any) {
+      avvisa(e?.message ?? 'Questo pacchetto non si può aprire.');
+    }
+  };
+  const caricaAperto = (r: archivio.Aperto) => ('pacchetto' in r ? caricaPacchetto(r.pacchetto, r.nome) : caricaFile(r.testo, r.posto));
+
+  const nuovo = async () => (await puoiLasciare()) && sostituisci(documentoVuoto(), null, 'nuovo');
+  const mettiEsempio = () => {
+    carica(esempio, null);
+    immagini.rimetti('immagini/molo-1910.jpg', daIndirizzo(molo), true);
+  };
+  const apriEsempio = async () => (await puoiLasciare()) && mettiEsempio();
   const apri = async () => {
-    if (!puoiLasciare()) return;
+    if (!(await puoiLasciare())) return;
     const r = await archivio.apri();
-    if (r) caricaFile(r.testo, r.posto);
+    if (r) await caricaAperto(r);
+  };
+  /** Dalla Libreria: il permesso sulla cartella vale già per il file. */
+  const apriMio = async (maniglia: any) => {
+    if (!(await puoiLasciare())) return;
+    const testo = await archivio.rileggi(maniglia);
+    if (testo === null) return avvisa(`«${maniglia.name}» non si può leggere: forse è stato spostato o cancellato.`);
+    await caricaFile(testo, { nome: maniglia.name, maniglia });
   };
   const apriRecente = async (c: riserva.Copia) => {
-    if (!puoiLasciare()) return;
+    if (!(await puoiLasciare())) return;
     const dalFile = c.maniglia ? await archivio.rileggi(c.maniglia) : null;
     const p: archivio.Posto | null = c.maniglia && dalFile !== null ? { nome: c.nome, maniglia: c.maniglia } : c.maniglia || c.salvata ? { nome: c.nome } : null;
     if (c.salvata && dalFile !== null) carica(dalFile, p, 'salvato', c.chiave);
@@ -290,8 +357,12 @@ export function App() {
     const testo = scriviMarkdown(d);
     const p0 = postoRef.current;
     const suggerito = p0?.nome ?? nomeFile(titoloDocumento(nucleo.leggi()));
-    const r = conNome || !p0 ? await archivio.salvaConNome(testo, suggerito) : await archivio.salva(p0, testo);
+    // La finestra parte dalla cartella della Libreria, se c'è.
+    const daQui = conNome || !p0?.maniglia ? (await cartelle.libreria())?.maniglia : undefined;
+    if (!conNome) await accanto.prepara();
+    const r = conNome || !p0 ? await archivio.salvaConNome(testo, suggerito, daQui) : await archivio.salva(p0, testo, daQui);
     if (!r) return;
+    if (r.posto.maniglia !== p0?.maniglia) await accanto.spostato();
     postoRef.current = r.posto;
     setPosto(r.posto);
     avvisatoFile.current = false;
@@ -302,8 +373,14 @@ export function App() {
     scriviCopia(g === giro.current);
     seduta.current = { ...seduta.current, cominciata: true, ultimaVersione: quando };
     conserva('salvata', { d, quando });
-    if (r.modo === 'scaricato') avvisa(archivio.spiegaModo());
+    if (r.modo === 'diretto') await accanto.dopoSalva(true);
+    else {
+      avvisa(archivio.spiegaModo());
+      if (immaginiDelDocumento(d).length) avvisa('Le immagini non sono nel file scaricato: per portarle con sé, menu › Esporta pacchetto (.zip).');
+    }
+    setGiroLibreria((n) => n + 1);
   };
+
 
   // ---- Cronologia
   const apriPassata = (v: cronologia.Versione | null) => {
@@ -336,7 +413,11 @@ export function App() {
   useEffect(() => {
     riserva.elenco().then((tutte) => {
       setRecenti(tutte);
-      if (tutte.length) cronologia.pulisci(tutte.map((x) => x.chiave));
+      if (tutte.length) {
+        const vivi = tutte.map((x) => x.chiave);
+        cronologia.pulisci(vivi);
+        cronologia.conFile().then((conosciuti) => immagini.pulisci([...vivi, chiave.current], conosciuti));
+      }
       const c = tutte[0];
       if (!c || toccato.current || (PROVE && !location.hash.includes('riprendi'))) return;
       const p: archivio.Posto | null = c.maniglia || c.salvata ? { nome: c.nome, maniglia: c.maniglia } : null;
@@ -372,7 +453,7 @@ export function App() {
   }, [ricerca, statoRicerca.testo, statoRicerca.opzioni, vista, versione]);
 
   // Le prove automatiche caricano documenti senza passare dal menu.
-  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null), riprendi: () => riserva.elenco().then((t) => t[0] && apriRecente(t[0])) };
+  if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: mettiEsempio, apriFile: apriMio, caricaPacchetto, accanto, carica: (t: string) => carica(t, null), riprendi: () => riserva.elenco().then((t) => t[0] && apriRecente(t[0])) };
 
   if (PROVE) (window as any).__branchCronologia = { ...cronologia, chiave: () => chiave.current, ogni: (ms: number) => (ogni.current = ms), aggiorna: () => setGiroVersioni((g) => g + 1) };
 
@@ -402,9 +483,10 @@ export function App() {
         e.preventDefault();
         return setComandi((c) => !c);
       }
-      if (mod && !e.altKey && (e.key === '\\' || e.code === 'Backslash')) {
+      // Sulla tastiera italiana \ è il tasto in alto a sinistra, e con Maiusc scrive |.
+      if (mod && !e.altKey && (e.key === '\\' || e.key === '|' || e.code === 'Backslash')) {
         e.preventDefault();
-        return alternaIndice();
+        return alternaSinistro(e.shiftKey ? 'libreria' : 'indice');
       }
       if (mod && e.altKey && !e.shiftKey && (t === 'n' || e.code === 'KeyN')) {
         e.preventDefault();
@@ -517,9 +599,10 @@ export function App() {
     setPassata(null);
     setVista(v);
   }
-  function alternaIndice() {
+  /** Apre una scheda del pannello sinistro, o lo chiude se è già quella. Senza scheda: l'ultima. */
+  function alternaSinistro(scheda?: SchedaSinistra) {
     setConcentrazione(false);
-    setIndice((i) => !i);
+    setSinistro((s) => (scheda ? (s === scheda ? null : scheda) : s ? null : ultimaSinistra.current));
   }
   function alternaStruttura() {
     if (vista === 'mappa') cambiaMappa({ struttura: !statoMappa.struttura });
@@ -529,7 +612,7 @@ export function App() {
     if (vista !== 'testo') return avvisa('La concentrazione è per la vista Testo: Ctrl+1 per tornarci.');
     setConcentrazione((c) => {
       if (!c) {
-        setIndice(false);
+        setSinistro(null);
         requestAnimationFrame(() => maniglia.current && (document.querySelector('.editor-branch') as HTMLElement | null)?.focus());
       }
       return !c;
@@ -541,7 +624,7 @@ export function App() {
     if (vista === 'testo') {
       maniglia.current?.vai(id);
       // Su uno schermo stretto l'indice copre il testo: si chiude.
-      if (window.innerWidth < 900) setIndice(false);
+      if (window.innerWidth < 900) setSinistro(null);
     } else {
       const el = document.querySelector(`.mappa-scorrimento [data-id="${id}"]`) as HTMLElement | null;
       el?.scrollIntoView({ block: 'start' });
@@ -571,11 +654,40 @@ export function App() {
         { gruppo: 'Recenti' },
         ...altri.map((c) => ({
           etichetta: c.nome.replace(/\.(md|markdown|txt)$/i, ''),
-          nota: (c.maniglia ? 'file' : 'copia nel browser') + (c.salvata ? '' : ' · modifiche non salvate'),
+          nota: notaRecente(c),
           azione: () => apriRecente(c),
         })),
       ]
     : [];
+
+  /** Il documento e le sue immagini in un file solo. */
+  const esportaPacchetto = async () => {
+    const d = nucleo.leggi();
+    const nome = pacchetto.nomeBase(postoRef.current?.nome ?? nomeFile(titoloDocumento(d)));
+    const tipo = { descrizione: 'Pacchetto (documento e immagini)', mime: 'application/zip', estensione: 'zip' };
+    const dove = await archivio.scegliDoveEsportare(nome + '.zip', tipo);
+    if (dove === null) return;
+    const usate = immaginiDelDocumento(d);
+    // Un'immagine fuori dalla cartella del documento ("../foto/a.jpg") nel pacchetto sta con le altre.
+    const nuovi = new Map<string, string>();
+    for (const p of usate)
+      if (p.startsWith('../')) {
+        const n = 'immagini/' + p.split('/').pop();
+        nuovi.set(p, usate.includes(n) || [...nuovi.values()].includes(n) ? n.replace(/(\.[^.]*)?$/, `-${nuovi.size + 2}$1`) : n);
+      }
+    const dentro: pacchetto.ImmagineDelPacchetto[] = [];
+    for (const p of usate) {
+      const b = await immagini.leggi(p);
+      if (b) dentro.push({ percorso: nuovi.get(p) ?? p, dati: new Uint8Array(await b.arrayBuffer()) });
+    }
+    try {
+      const r = await archivio.scriviEsportato(dove, nome + '.zip', tipo, pacchetto.crea(nome, scriviMarkdown(nuovi.size ? conPercorsi(d, nuovi) : d), dentro));
+      const mancano = usate.length - dentro.length;
+      avvisa(`${r.modo === 'diretto' ? 'Salvato' : 'Scaricato'} «${r.nome}»${dentro.length ? (dentro.length === 1 ? ', con 1 immagine' : `, con ${dentro.length} immagini`) : ''}.${mancano ? (mancano === 1 ? ' Un’immagine non si trova e non c’è.' : ` ${mancano} immagini non si trovano e non ci sono.`) : ''}`);
+    } catch {
+      avvisa('Il pacchetto non si è potuto scrivere: controlla lo spazio libero, o scegli un’altra cartella.');
+    }
+  };
 
   /** Il formato dell'ultima esportazione, se ce n'è stata una: «Esporta di nuovo in Word». */
   const esportatoIn = useMemo(() => {
@@ -585,6 +697,7 @@ export function App() {
   const voci: (VoceMenu | TitoloMenu | '-')[] = [
     { etichetta: 'Nuovo', azione: nuovo },
     { etichetta: 'Apri…', scorciatoia: 'Ctrl+O', azione: apri },
+    { etichetta: 'Libreria', scorciatoia: 'Ctrl+Maiusc+\\', azione: () => sinistro !== 'libreria' && alternaSinistro('libreria') },
     { etichetta: 'Salva', scorciatoia: 'Ctrl+S', azione: () => salva(false) },
     { etichetta: 'Salva con nome…', scorciatoia: 'Ctrl+Maiusc+S', azione: () => salva(true) },
     {
@@ -601,6 +714,7 @@ export function App() {
     '-',
     { etichetta: 'Esporta…', scorciatoia: 'Ctrl+Maiusc+E', azione: () => setEsporta({ subito: false }) },
     ...(esportatoIn ? [{ etichetta: `Esporta di nuovo in ${esportatoIn}`, nota: 'con le stesse scelte', azione: () => setEsporta({ subito: true }) }] : []),
+    { etichetta: 'Esporta pacchetto (.zip)', nota: 'il documento con le sue immagini', azione: esportaPacchetto },
     { etichetta: 'Cronologia delle versioni', scorciatoia: 'Ctrl+Alt+H', azione: () => destro !== 'cronologia' && alternaDestro('cronologia') },
     '-',
     { etichetta: 'Apri il documento d’esempio', azione: apriEsempio },
@@ -620,6 +734,7 @@ export function App() {
     add(D, { nome: 'Salvataggio automatico', acceso: pref.autosalva, fa: () => (voci.find((x) => x !== '-' && 'etichetta' in x && x.etichetta === 'Salvataggio automatico') as VoceMenu).azione!(), parole: 'autosalva' });
     add(D, { nome: 'Esporta…', tasti: 'Ctrl+Maiusc+E', fa: () => setEsporta({ subito: false }), parole: 'pdf stampa docx odt word' });
     if (esportatoIn) add(D, { id: 'Documento:Esporta di nuovo', nome: `Esporta di nuovo in ${esportatoIn}`, fa: () => setEsporta({ subito: true }), parole: 'pdf word odt stampa ripeti' });
+    add(D, { nome: 'Esporta pacchetto (.zip)', fa: esportaPacchetto, parole: 'zip immagini spedire archivio copia' });
     add(D, { nome: 'Cronologia delle versioni', tasti: 'Ctrl+Alt+H', acceso: destro === 'cronologia', fa: () => alternaDestro('cronologia'), parole: 'storia versioni passate ripristina recupera differenze' });
     add(D, { nome: 'Cerca nel documento', tasti: 'Ctrl+F', fa: () => apriRicerca(false), parole: 'trova parola' });
     add(D, { nome: 'Cerca e sostituisci', tasti: 'Ctrl+H', fa: () => apriRicerca(true), parole: 'trova cambia rimpiazza' });
@@ -630,7 +745,8 @@ export function App() {
     add(V, { nome: 'Vista Testo', tasti: 'Ctrl+1', acceso: vista === 'testo', fa: () => cambiaVista('testo') });
     add(V, { nome: 'Vista Mappa', tasti: 'Ctrl+2', acceso: vista === 'mappa', fa: () => cambiaVista('mappa') });
     add(V, { nome: 'Vista Slide', arriva: 'fase 4', parole: 'presentazione' });
-    add(V, { nome: 'Indice', tasti: 'Ctrl+\\', acceso: indice, fa: alternaIndice, parole: 'capitoli titoli pannello sommario' });
+    add(V, { nome: 'Indice', tasti: 'Ctrl+\\', acceso: indice, fa: () => alternaSinistro('indice'), parole: 'capitoli titoli pannello sommario' });
+    add(V, { nome: 'Libreria (i documenti di una cartella)', tasti: 'Ctrl+Maiusc+\\', acceso: sinistro === 'libreria', fa: () => alternaSinistro('libreria'), parole: 'cartella file documenti progetti pannello' });
     add(V, { nome: 'Note (pannello a destra)', tasti: 'Ctrl+Alt+N', acceso: destro === 'note', fa: () => alternaDestro('note'), parole: 'note piè di pagina chiusura pannello' });
     add(V, { nome: 'Fonti e bibliografia (pannello a destra)', tasti: 'Ctrl+Alt+B', acceso: destro === 'fonti', fa: () => alternaDestro('fonti'), parole: 'fonti bibliografia citazioni riferimenti doi bib zotero' });
     add(V, { nome: vista === 'mappa' ? 'Numeri dei paragrafi §' : 'Struttura § (numeri e segni del markdown)', tasti: 'Ctrl+Alt+S', acceso: vista === 'mappa' ? statoMappa.struttura : pref.struttura, fa: alternaStruttura, parole: 'paragrafo numeri markdown tecnica' });
@@ -650,6 +766,7 @@ export function App() {
       add(S, { nome: 'Monospazio nella frase (codice)', tasti: 'Ctrl+E', fa: azioneTesto('codice-in-linea') });
       add(S, { nome: 'Link…', fa: azioneTesto('link'), parole: 'collegamento indirizzo' });
       add(S, { nome: 'Nota nel punto dove scrivi', tasti: 'Ctrl+Alt+F', fa: azioneTesto('nota'), parole: 'nota piè di pagina chiusura richiamo' });
+      add(S, { nome: 'Immagine…', tasti: 'Ctrl+Alt+I', fa: azioneTesto('immagine'), parole: 'foto figura inserisci disegno' });
       add(S, { nome: 'Paragrafo normale', tasti: 'Ctrl+Alt+0', fa: azioneTesto('paragrafo') });
       add(S, { nome: 'Titolo 1', tasti: 'Ctrl+Alt+1', fa: azioneTesto('titolo-1'), parole: 'capitolo' });
       add(S, { nome: 'Titolo 2', tasti: 'Ctrl+Alt+2', fa: azioneTesto('titolo-2'), parole: 'sezione' });
@@ -687,12 +804,39 @@ export function App() {
     return v;
   };
 
+  // File trascinati sulla pagina: un documento o un pacchetto si apre; un'immagine va nel testo
+  // (nella Mappa, fra i paragrafi In attesa: da lì si trascina dove serve).
+  const conFile = (e: DragEvent) => e.dataTransfer.types.includes('Files') && !esporta;
+  const lasciati = async (e: DragEvent) => {
+    if (!conFile(e) || e.defaultPrevented) return;
+    e.preventDefault();
+    const voci = [...e.dataTransfer.items].filter((x) => x.kind === 'file');
+    const file = [...e.dataTransfer.files];
+    const foto = file.filter(immagini.eImmagine);
+    if (foto.length && !passata) {
+      if (vista === 'testo') return maniglia.current?.lasciaImmagini(foto, e.clientY);
+      for (const f of foto) {
+        try {
+          const testo = scriviImmagine(await immagini.aggiungi(f, f.name));
+          nucleo.esegui({ nome: 'RecuperaComeRamo', paragrafo: { id: '', tipo: 'immagine', testo }, riga: null }, 'mappa');
+          cambiaMappa({ attesa: true });
+        } catch (x: any) {
+          avvisa(x?.message ?? String(x));
+        }
+      }
+      return;
+    }
+    const aperto = voci[0] && (await archivio.apriTrascinato(voci[0]));
+    if (!aperto) return avvisa('Qui si possono lasciare documenti .md, pacchetti .zip e immagini.');
+    if (await puoiLasciare()) await caricaAperto(aperto);
+  };
+
   return (
-    <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
+    <div onDragOver={(e) => conFile(e) && e.preventDefault()} onDrop={lasciati} className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
-      <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (destro ? ' con-note' : '')}>
+      <main className={'area' + (sinistro ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (destro ? ' con-note' : '')}>
         <div className="scorrimento" inert={!!passata}>
-          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} apriFonte={apriFonte} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
+          {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} apriFonte={apriFonte} scegliCartella={posto?.maniglia && cartelle.disponibile() ? accanto.scegli : undefined} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
         {passata && (
@@ -732,19 +876,34 @@ export function App() {
             richiamo={richiamo}
           />
         )}
-        {indice && (
-          <PannelloIndice
-            key={versione}
-            nucleo={nucleo}
-            avvisa={avvisa}
-            piegati={piegati}
-            giroPieghe={giroPieghe}
-            piega={piega}
-            vai={vai}
-            attuale={vista === 'testo' ? attuale : null}
-            numeri={vista === 'mappa' ? statoMappa.struttura : pref.struttura}
-            chiudi={() => setIndice(false)}
-          />
+        {sinistro && (
+          <PannelloSinistro scheda={sinistro} cambia={setSinistro} chiudi={() => setSinistro(null)}>
+            {sinistro === 'indice' ? (
+              <PannelloIndice
+                key={versione}
+                nucleo={nucleo}
+                avvisa={avvisa}
+                piegati={piegati}
+                giroPieghe={giroPieghe}
+                piega={piega}
+                vai={vai}
+                attuale={vista === 'testo' ? attuale : null}
+                numeri={vista === 'mappa' ? statoMappa.struttura : pref.struttura}
+                chiudi={() => setSinistro(null)}
+              />
+            ) : (
+              <PannelloLibreria
+                aperto={posto}
+                apri={(d) => apriMio(d.maniglia)}
+                creato={(m) => apriMio(m)}
+                pronta={accanto.riprova}
+                recenti={altri.map((c) => ({ chiave: c.chiave, nome: c.nome.replace(/\.(md|markdown|txt)$/i, ''), nota: notaRecente(c), apri: () => apriRecente(c) }))}
+                giro={giroLibreria}
+                avvisa={avvisa}
+                chiudi={() => setSinistro(null)}
+              />
+            )}
+          </PannelloSinistro>
         )}
       </main>
       {concentrazione && (
@@ -755,6 +914,19 @@ export function App() {
       {esporta && <FinestraEsporta nucleo={nucleo} nomeFile={posto?.nome} subito={esporta.subito} avvisa={avvisa} chiudi={() => setEsporta(null)} />}
       {comandi && <ElencoComandi voci={vociComandi()} chiudi={() => setComandi(false)} avvisa={avvisa} />}
       <div className="avvisi" role="status">
+        {accanto.domanda && (
+          <div className="avviso con-azioni">
+            <p>
+              Salvato «{accanto.domanda.nome}». {accanto.domanda.quante === 1 ? 'La sua immagine è ancora solo nel browser' : `Le sue ${accanto.domanda.quante} immagini sono ancora solo nel browser`}: indica la cartella dove hai salvato il file, e Branch {accanto.domanda.quante === 1 ? 'la' : 'le'} mette lì accanto.
+            </p>
+            <div className="azioni-avviso">
+              <button className="primaria" onClick={accanto.scegli}>
+                Scegli la cartella…
+              </button>
+              <button onClick={accanto.nonOra}>Non ora</button>
+            </div>
+          </div>
+        )}
         {avvisi.map((a) => (
           <div key={a.id} className="avviso">
             {a.testo}
@@ -771,8 +943,8 @@ export function App() {
         cambiaAspetto={cambiaAspetto}
         mappa={statoMappa}
         cambiaMappa={cambiaMappa}
-        indice={indice}
-        cambiaIndice={alternaIndice}
+        indice={!!sinistro}
+        cambiaIndice={() => alternaSinistro()}
         note={!!destro && destro !== 'cronologia'}
         cambiaNote={() => alternaDestro()}
         struttura={pref.struttura}
@@ -817,6 +989,14 @@ function usaScrittura(attiva: boolean): boolean {
     };
   }, [attiva]);
   return scrivendo;
+}
+
+const notaRecente = (c: riserva.Copia) => (c.maniglia ? 'file' : 'copia nel browser') + (c.salvata ? '' : ' · modifiche non salvate');
+
+/** Un'immagine scritta dentro la pagina ("data:image/jpeg;base64,…") come dati. */
+function daIndirizzo(u: string): Blob {
+  const [testa, dati] = u.split(',');
+  return new Blob([Uint8Array.from(atob(dati), (c) => c.charCodeAt(0))], { type: testa.slice(5).split(';')[0] });
 }
 
 function nomeFile(titolo: string | null): string {

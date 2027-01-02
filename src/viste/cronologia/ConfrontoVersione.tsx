@@ -3,11 +3,12 @@
 // stato aggiunto dopo. Da qui si recupera un paragrafo solo o si ripristina tutta la versione.
 // I comandi li prepara il servizio Cronologia; ognuno è un passo solo di Ctrl+Z.
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import type { Comando, Nucleo } from '../../nucleo/comandi';
 import { livelloTitolo, type Documento } from '../../nucleo/modello';
 import { leggiMarkdown } from '../../motori/traduttore-md';
-import { confronta, modificata, recuperaComeRamo, rimettiAlSuoPosto, testo as leggiTesto, type Tratto, type Versione, type VoceConfronto } from '../../servizi/cronologia';
+import { confronta, modificata, recuperaComeRamo, rimettiAlSuoPosto, testo as leggiTesto, type Figura, type Tratto, type Versione, type VoceConfronto } from '../../servizi/cronologia';
+import { ascolta, stato as statoImmagine } from '../../servizi/immagini';
 import { MOTIVI, qualeVersione } from './date';
 import './cronologia.css';
 
@@ -160,7 +161,7 @@ export function ConfrontoVersione(p: PropsConfronto) {
               </p>
               {v.stato !== 'tolto' &&
                 v.alternativePerse.map((x) => (
-                  <Persa key={x.paragrafo.id} che={x.cambiata ? 'Un’alternativa, cambiata dopo' : 'Un’alternativa di allora'} tratti={x.tratti}>
+                  <Persa key={x.paragrafo.id} che={x.cambiata ? 'Un’alternativa, cambiata dopo' : 'Un’alternativa di allora'} tratti={x.tratti} figure={x.figure}>
                     <button onClick={() => allora && fa(recuperaComeRamo(x.paragrafo, v.nuovo?.tipo === 'riga' ? v.nuovo.id : null, allora, adesso), 'Recuperata: è di nuovo un’alternativa di questo paragrafo.')}>Recupera come alternativa</button>
                   </Persa>
                 ))}
@@ -171,7 +172,7 @@ export function ConfrontoVersione(p: PropsConfronto) {
               <h3>In attesa, allora</h3>
               {c.attesaPersa.map((x) => (
                 <div key={x.paragrafo.id} className="voce-confronto tolto" {...contrassegno(true)}>
-                  <Persa tratti={x.tratti}>
+                  <Persa tratti={x.tratti} figure={x.figure}>
                     <button onClick={() => allora && fa(recuperaComeRamo(x.paragrafo, null, allora, adesso), 'Recuperato: è nella Mappa, In attesa.')}>Rimetti In attesa</button>
                   </Persa>
                 </div>
@@ -197,10 +198,11 @@ export function ConfrontoVersione(p: PropsConfronto) {
   );
 }
 
-function Persa({ che, tratti, children }: { che?: string; tratti: Tratto[]; children: ReactNode }) {
+function Persa({ che, tratti, figure, children }: { che?: string; tratti: Tratto[]; figure: Figura[]; children: ReactNode }) {
   return (
     <div className="persa-confronto">
       {che && <span className="detto-confronto">{che}</span>}
+      <Figure figure={figure} />
       <p className="testo-confronto">
         <Tratti tratti={tratti} />
       </p>
@@ -211,6 +213,17 @@ function Persa({ che, tratti, children }: { che?: string; tratti: Tratto[]; chil
 
 function Testo({ voce }: { voce: VoceConfronto }) {
   const e = voce.nuovo ?? voce.vecchio!;
+  if (voce.figure.length)
+    return (
+      <>
+        <Figure figure={voce.figure} />
+        {voce.tratti.length > 0 && (
+          <p className="testo-confronto didascalia-confronto">
+            <Tratti tratti={voce.tratti} />
+          </p>
+        )}
+      </>
+    );
   if (!voce.tratti.length) return <p className="testo-confronto vuoto">Centro vuoto</p>;
   const dentro = <Tratti tratti={voce.tratti} />;
   if (e.tipo === 'titolo') {
@@ -219,6 +232,27 @@ function Testo({ voce }: { voce: VoceConfronto }) {
   }
   const tipo = (voce.nuovo?.tipo === 'riga' && voce.nuovo.centro?.tipo) || (voce.vecchio?.tipo === 'riga' && voce.vecchio.centro?.tipo) || 'testo';
   return <p className={`testo-confronto tipo-${tipo}`}>{dentro}</p>;
+}
+
+/** Le immagini di un paragrafo: quella tolta, quella aggiunta, o la stessa. */
+function Figure({ figure }: { figure: Figura[] }) {
+  return figure.length ? (
+    <div className="figure-confronto">
+      {figure.map((f) => (
+        <FiguraConfronto key={f.come + f.src} figura={f} />
+      ))}
+    </div>
+  ) : null;
+}
+
+function FiguraConfronto({ figura }: { figura: Figura }) {
+  const s = useSyncExternalStore(ascolta, useCallback(() => statoImmagine(figura.src), [figura.src]));
+  return (
+    <figure className={figura.come}>
+      {s.come === 'pronta' ? <img src={s.url} alt="" /> : s.come === 'manca' ? <span className="manca-figura">Immagine non trovata: {s.percorso}</span> : null}
+      {figura.come !== 'uguale' && <figcaption className="detto-confronto">{figura.come === 'tolto' ? 'Immagine di allora, adesso non c’è' : 'Immagine aggiunta dopo'}</figcaption>}
+    </figure>
+  );
 }
 
 function Tratti({ tratti }: { tratti: Tratto[] }) {

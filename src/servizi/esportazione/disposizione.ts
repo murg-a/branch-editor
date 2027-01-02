@@ -39,7 +39,7 @@ export interface Figura {
   v: 'figura';
   src: string;
   alt: string;
-  didascalia: string;
+  didascalia: Pezzo[];
   numero: number;
   ancora?: string;
 }
@@ -238,6 +238,7 @@ export function ancoreUsate(blocchi: readonly Blocco[]): Set<string> {
   const visita = (l: readonly Blocco[]): void =>
     l.forEach((b) => {
       if ('pezzi' in b) pezzi(b.pezzi);
+      else if (b.b === 'figura') pezzi(b.didascalia);
       else if (b.b === 'citazione') visita(b.blocchi);
       else if (b.b === 'elenco') b.voci.forEach(visita);
       else if (b.b === 'tabella') [b.testa ?? [], ...b.righe].forEach((r) => r.forEach(pezzi));

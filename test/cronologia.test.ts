@@ -36,7 +36,7 @@ describe('differenze fra due sequenze', () => {
 
 describe('confronto', () => {
   it('una versione uguale non ha modifiche (tutti gli esempi)', () => {
-    for (const f of readdirSync('test/esempi')) {
+    for (const f of readdirSync('test/esempi').filter((x) => x.endsWith('.md'))) {
       const t = readFileSync('test/esempi/' + f, 'utf8');
       const c = fra(t, t);
       expect(c.modifiche, f).toBe(0);

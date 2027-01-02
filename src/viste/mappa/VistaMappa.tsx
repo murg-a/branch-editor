@@ -10,6 +10,8 @@ import type { Comando, Destinazione, Lato, Nucleo } from '../../nucleo/comandi';
 import { livelloTitolo, type Documento, type Elemento, type Id, type Paragrafo, type Riga, type Titolo } from '../../nucleo/modello';
 import { numeraStruttura, testoLeggibile } from '../../nucleo/calcoli';
 import { GEOMETRIA, ZOOM_MIN, passoLaterale, zoomVicino, type Geometria, type StatoMappa, type Zoom } from './geometria';
+import { conDidascalia, partiImmagine } from '../../motori/traduttore-md';
+import { Miniatura, usaImmagine } from './Miniatura';
 import './mappa.css';
 
 export interface PropsVistaMappa {
@@ -42,7 +44,7 @@ function descriviBlocco(p: Paragrafo): string | null {
     return `Tabella · ${Math.max(0, n - 2)} righe`;
   }
   if (p.tipo === 'codice') return 'Codice';
-  if (p.tipo === 'immagine') return 'Immagine: ' + (p.testo.match(/!\[([^\]]*)\]/)?.[1] || 'senza didascalia');
+  if (p.tipo === 'immagine') return 'Immagine: ' + (leggibile(p.testo) || 'senza didascalia');
   return null;
 }
 
@@ -359,8 +361,7 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia, cerca }: PropsVistaM
               onClick={() => setScelto(p.id)}
               onDoubleClick={() => setAperto(p.id)}
             >
-              {p.titoloScheda && <span className="titolo-scheda">{p.titoloScheda}</span>}
-              <span className="testo-ramo">{taglia(leggibile(p.testo), 30) || '(vuoto)'}</span>
+              <TestoInAttesa p={p} />
             </button>
           ))}
           <div className="zona-attesa">Trascina qui un paragrafo per toglierlo dal testo senza perderlo</div>
@@ -371,6 +372,40 @@ export function VistaMappa({ nucleo, avvisa, stato, cambia, cerca }: PropsVistaM
 }
 
 // ---------------------------------------------------------------- righe
+
+/** Dentro una scheda In attesa: l'immagine (se è un'immagine) e le parole. */
+function TestoInAttesa({ p }: { p: Paragrafo }) {
+  const url = usaImmagine(p);
+  const testo = taglia(leggibile(p.testo), 30);
+  return (
+    <>
+      {url && <Miniatura url={url} />}
+      {p.titoloScheda && <span className="titolo-scheda">{p.titoloScheda}</span>}
+      {(testo || !url) && <span className="testo-ramo">{p.tipo === 'immagine' && !url ? descriviBlocco(p) : testo || '(vuoto)'}</span>}
+    </>
+  );
+}
+
+/** Dentro una scheda accanto al tronco: il titolo della scheda e le parole, quante ne stanno a questo zoom. */
+function TestoRamo({ p, z }: { p: Paragrafo; z: Zoom }) {
+  const url = usaImmagine(z >= 100 ? p : null);
+  const testo = leggibile(p.testo);
+  if (z === 50) return <span className="testo-mini">{p.titoloScheda || (p.tipo === 'immagine' ? descriviBlocco(p) : taglia(testo, 3))}</span>;
+  const parole = url ? testo : (descriviBlocco(p) ?? (primaFrase(testo) || '(vuoto)'));
+  const scritte = (
+    <>
+      {p.titoloScheda && <span className="titolo-scheda">{p.titoloScheda}</span>}
+      {parole && !(z === 75 && p.titoloScheda) && <span className={'testo-ramo ' + (z === 75 ? 'righe-1' : z >= 125 && !url ? 'righe-6' : p.titoloScheda ? 'righe-2' : 'righe-3')}>{parole}</span>}
+    </>
+  );
+  if (!url) return scritte;
+  return (
+    <span className="ramo-figura">
+      <Miniatura url={url} />
+      {(parole || p.titoloScheda) && <span className="scritte-figura">{scritte}</span>}
+    </span>
+  );
+}
 
 const NESSUNO: ReadonlySet<Id> = new Set();
 
@@ -432,6 +467,7 @@ const RigaMappa = memo(function RigaMappa({
   const completo = z >= 100;
   const rami: { p: Paragrafo; off: number }[] = [...r.sinistra.map((p, i) => ({ p, off: i - r.sinistra.length })), ...r.destra.map((p, i) => ({ p, off: i + 1 }))];
   const tr = r.centro;
+  const url = usaImmagine(completo ? tr : null);
 
   const scheda = (p: Paragrafo, off: number) => {
     let left: number;
@@ -447,8 +483,6 @@ const RigaMappa = memo(function RigaMappa({
       segnoW = off === 1 ? G.gr - G.bm : G.gb;
     }
     const testo = leggibile(p.testo);
-    const blocco = descriviBlocco(p);
-    const corto = p.titoloScheda || taglia(testo, 3);
     return [
       Math.abs(off) === 1 ? (
         <span key={p.id + '-s'} className="segno-ramo" aria-hidden="true" style={{ left: segnoLeft, width: Math.max(0, segnoW), top: G.segnoY, fontSize: G.segnoFs }}>
@@ -468,9 +502,7 @@ const RigaMappa = memo(function RigaMappa({
         aria-label={'Paragrafo di lato: ' + (p.titoloScheda || primaFrase(testo) || 'vuoto')}
         aria-pressed={scelto === p.id}
       >
-        {z >= 75 && p.titoloScheda && <span className="titolo-scheda">{p.titoloScheda}</span>}
-        {z >= 75 && !(z === 75 && p.titoloScheda) && <span className={'testo-ramo ' + (z === 75 ? 'righe-1' : z >= 125 ? 'righe-6' : p.titoloScheda ? 'righe-2' : 'righe-3')}>{blocco ?? (primaFrase(testo) || '(vuoto)')}</span>}
-        {z === 50 && <span className="testo-mini">{corto}</span>}
+        <TestoRamo p={p} z={z} />
       </button>,
     ];
   };
@@ -490,7 +522,7 @@ const RigaMappa = memo(function RigaMappa({
     const mostra = z >= 75 ? taglia(testo, G.parole) : tr.titoloScheda || taglia(testo, 6);
     tronco = (
       <button
-        className={'tronco' + (scelto === tr.id ? ' scelto' : '') + (trascinato === tr.id ? ' preso' : '') + (blocco ? ' tecnico' : '') + classeTrovato(trovati, tr.id)}
+        className={'tronco' + (scelto === tr.id ? ' scelto' : '') + (trascinato === tr.id ? ' preso' : '') + (url ? ' con-figura' : blocco ? ' tecnico' : '') + classeTrovato(trovati, tr.id)}
         data-pid={tr.id}
         style={{ marginLeft: tLeft, width: tW }}
         draggable
@@ -502,7 +534,8 @@ const RigaMappa = memo(function RigaMappa({
         aria-pressed={scelto === tr.id}
       >
         {z >= 75 && tr.titoloScheda && <span className="titolo-scheda">{tr.titoloScheda}</span>}
-        <span className={'testo-tronco' + (z === 50 ? ' righe-1' : z >= 125 ? ' righe-6' : '')}>{z >= 75 && blocco ? blocco : mostra || '(vuoto)'}</span>
+        {url && <Miniatura url={url} />}
+        {(!url || mostra) && <span className={'testo-tronco' + (z === 50 ? ' righe-1' : z >= 125 ? ' righe-6' : '')}>{!url && blocco && (z >= 75 || tr.tipo === 'immagine') ? blocco : mostra || '(vuoto)'}</span>}
       </button>
     );
   }
@@ -553,6 +586,8 @@ function EditorComparsa({ nucleo, doc, id, chiudi, esegui, larghezza }: { nucleo
   }
   const inAttesa = !p && !titolo ? doc.attesa.find((x) => x.id === id) ?? null : null;
   if (inAttesa) p = inAttesa;
+  const figura = p?.tipo === 'immagine' ? partiImmagine(p.testo) : null;
+  const url = usaImmagine(p);
   if (!p && !titolo) return null;
 
   const fila: (Paragrafo | null)[] = riga ? [...riga.sinistra, riga.centro, ...riga.destra] : [];
@@ -560,7 +595,9 @@ function EditorComparsa({ nucleo, doc, id, chiudi, esegui, larghezza }: { nucleo
   const alCentro = !!riga && riga.centro?.id === id;
   const dove = titolo ? 'Titolo' : inAttesa ? 'In attesa' : capitolo ? 'Paragrafo · ' + capitolo : 'Paragrafo';
 
-  const scrivi = (testo: string) => {
+  const scrivi = (scritto: string) => {
+    // Di un'immagine si scrive la didascalia; il resto del paragrafo non cambia.
+    const testo = figura ? conDidascalia(figura, scritto) : scritto;
     if (titolo) {
       const liv = titolo.testo.match(/^#{1,6}/)?.[0] ?? '#';
       esegui({ nome: 'ScriviTitolo', titolo: titolo.id, testo: liv + ' ' + testo.replace(/\n+/g, ' ') });
@@ -569,7 +606,7 @@ function EditorComparsa({ nucleo, doc, id, chiudi, esegui, larghezza }: { nucleo
   };
   const sposta = (verso: Lato) => riga && esegui({ nome: 'RiordinaRiga', riga: riga.id, paragrafo: id, verso });
 
-  const valore = titolo ? titolo.testo.replace(/^#{1,6}[ \t]*/, '') : p!.testo;
+  const valore = titolo ? titolo.testo.replace(/^#{1,6}[ \t]*/, '') : (figura?.didascalia ?? p!.testo);
   const left = Math.max(16, Math.round((larghezza - 500) / 2));
 
   return (
@@ -593,10 +630,12 @@ function EditorComparsa({ nucleo, doc, id, chiudi, esegui, larghezza }: { nucleo
             />
           </label>
         )}
+        {figura && (url ? <Miniatura url={url} /> : <p className="tenue figura-assente">Immagine non trovata: {figura.src}</p>)}
         <textarea
-          aria-label="Testo del paragrafo"
+          aria-label={figura ? 'Didascalia' : 'Testo del paragrafo'}
+          placeholder={figura ? 'Didascalia (facoltativa)' : undefined}
           autoFocus
-          rows={titolo ? 2 : 7}
+          rows={titolo || figura ? 2 : 7}
           className={p && (p.tipo === 'tabella' || p.tipo === 'codice') ? 'tecnico' : ''}
           value={valore}
           onChange={(e) => scrivi(e.target.value)}

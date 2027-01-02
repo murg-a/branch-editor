@@ -7,6 +7,8 @@ import { Extension, Mark, Node } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { EditorView, NodeView } from '@tiptap/pm/view';
+import { creaFigura, disegnaFigura } from './figura';
+import { eImmagine } from '../../servizi/immagini';
 
 export const DA_NUCLEO = 'daNucleo';
 
@@ -15,6 +17,8 @@ export interface Anteprima {
   id: string;
   testo: string;
   grezzo: boolean;
+  /** L'indirizzo dell'immagine, se l'alternativa è un'immagine: allora testo è la didascalia. */
+  figura: string | null;
   /** Posto nella riga, contando da sinistra (il centro vuoto conta come un posto). */
   posizione: number;
   totale: number;
@@ -34,6 +38,16 @@ export interface AzioniRiga {
   elimina(riga: string, paragrafo: string): void;
   scriviAlternativa(riga: string, paragrafo: string, testo: string): void;
   elenco(riga: string): { id: string; estratto: string; centro: boolean }[];
+  /** Mette (o cambia) un'immagine in un paragrafo della riga: null = quello al centro. I file, se ci sono già. */
+  immagine(riga: string, paragrafo: string | null, file?: File[]): void;
+  /** Toglie l'immagine al centro: resta la sua didascalia come testo, se c'è. */
+  togliImmagine(riga: string): void;
+  /** Indica il file di un'immagine che non si trova. */
+  trovaImmagine(src: string): void;
+  /** Indica la cartella del documento (null = qui non si può). */
+  cartella(): (() => void) | null;
+  /** Il cursore nella didascalia. */
+  scriviDidascalia(riga: string): void;
 }
 
 export const DocumentoBranch = Node.create({
@@ -99,6 +113,8 @@ export function creaRiga(azioni: AzioniRiga) {
         /** Il paragrafo si può trasformare in grafico o slide: 'tabella' | 'elenco' | 'citazione' | 'immagine'. */
         trasforma: { default: null },
         trasformato: { default: false },
+        /** Un'immagine: { src, prima, dopo }. Il testo della riga è la didascalia, prima e dopo il resto del markdown. */
+        figura: { default: null },
       };
     },
     renderHTML() {
@@ -118,6 +134,7 @@ class VistaRiga implements NodeView {
   private antSx: HTMLElement;
   private antDx: HTMLElement;
   private azioniRiga: HTMLElement;
+  private figura: HTMLElement;
   private node: PMNode;
   private firma = '';
 
@@ -141,7 +158,15 @@ class VistaRiga implements NodeView {
     this.antDx.contentEditable = 'false';
     this.contentDOM = document.createElement('div');
     this.contentDOM.className = 'centro';
-    corpo.append(this.contentDOM);
+    const riga = () => this.node.attrs.id as string;
+    this.figura = creaFigura({
+      scrivi: () => azioni.scriviDidascalia(riga()),
+      cambia: () => azioni.immagine(riga(), null),
+      togli: () => azioni.togliImmagine(riga()),
+      trova: () => azioni.trovaImmagine(this.node.attrs.figura.src),
+      cartella: () => azioni.cartella(),
+    });
+    corpo.append(this.figura, this.contentDOM);
     // + e ◇ stanno fuori dal bordo destro del foglio, a metà altezza del paragrafo.
     this.azioniRiga = document.createElement('div');
     this.azioniRiga.className = 'azioni-riga';
@@ -171,10 +196,15 @@ class VistaRiga implements NodeView {
     this.dom.classList.toggle('blocco-elenco', blocco?.tipo === 'elenco');
     this.dom.classList.toggle('numerato', !!blocco?.numerato);
     this.dom.classList.toggle('blocco-citazione', blocco?.tipo === 'citazione');
+    const figura = a.figura as { src: string; prima: string; dopo: string } | null;
+    this.dom.classList.toggle('con-figura', !!figura);
+    disegnaFigura(this.figura, figura?.src ?? null);
+    // La vista Struttura mostra attorno alla didascalia il resto del markdown (solo CSS).
+    if (figura) Object.assign(this.contentDOM.dataset, { prima: figura.prima, dopo: figura.dopo });
     const vuoto = this.node.content.size === 0;
     const unico = !!a.unico;
-    this.contentDOM.classList.toggle('vuoto', vuoto && (!!a.vuoto || unico));
-    this.contentDOM.dataset.segnaposto = unico ? 'Comincia a scrivere…' : a.vuoto ? 'Centro vuoto: scrivi qui, oppure scorri ‹ ›' : '';
+    this.contentDOM.classList.toggle('vuoto', vuoto && (!!a.vuoto || unico || !!figura));
+    this.contentDOM.dataset.segnaposto = figura ? 'Didascalia (facoltativa)' : unico ? 'Comincia a scrivere…' : a.vuoto ? 'Centro vuoto: scrivi qui, oppure scorri ‹ ›' : '';
 
     const firma = JSON.stringify([a.id, a.nSx, a.nDx, a.pos, a.tot, a.trasforma, a.trasformato, ant && { ...ant, testo: undefined }]);
     if (firma !== this.firma) {
@@ -219,6 +249,7 @@ class VistaRiga implements NodeView {
     if (area && area.dataset.id === ant.id) {
       // Non toccare l'area mentre ci si scrive: il cursore non deve saltare.
       if (document.activeElement !== area && area.value !== ant.testo) area.value = ant.testo;
+      this.disegnaFiguraAlternativa(el, ant);
       (el.querySelector('.intestazione-anteprima .etichetta') as HTMLElement).textContent = etichetta(ant);
       cresci(area);
       disegnaSegni(el.querySelector('.segni-anteprima') as HTMLElement, area, ant);
@@ -235,12 +266,13 @@ class VistaRiga implements NodeView {
     piede.append(
       bottone('Porta al centro', 'Questa alternativa diventa il paragrafo principale (come il 2° clic sulla freccia)', () => this.azioni.portaAlCentro(this.node.attrs.id, ant.id), 'al-centro'),
       bottone('Chiudi', 'Chiudi l’anteprima (Esc)', () => this.azioni.chiudiAnteprima(this.node.attrs.id), 'chiudi'),
+      bottone('Immagine…', 'Metti un’immagine in questa alternativa', () => this.azioni.immagine(this.node.attrs.id, ant.id), 'metti-immagine'),
       bottone('Elimina', 'Cancella questa alternativa: nella riga resta il paragrafo al centro (Ctrl+Z per riaverla)', () => this.azioni.elimina(this.node.attrs.id, ant.id), 'elimina'),
     );
     const t = document.createElement('textarea');
     t.dataset.id = ant.id;
     t.value = ant.testo;
-    t.placeholder = 'Scrivi l’alternativa…';
+    t.placeholder = ant.figura !== null ? 'Didascalia (facoltativa)' : 'Scrivi l’alternativa…';
     t.spellcheck = true;
     t.rows = 1;
     if (ant.grezzo) t.classList.add('grezzo');
@@ -251,6 +283,13 @@ class VistaRiga implements NodeView {
     t.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') this.azioni.chiudiAnteprima(this.node.attrs.id);
     });
+    // Un'immagine incollata qui diventa l'alternativa (se è ancora vuota, o se è già un'immagine).
+    t.addEventListener('paste', (e) => {
+      const file = [...(e.clipboardData?.files ?? [])].filter(eImmagine);
+      if (!file.length || e.clipboardData?.getData('text/plain')) return;
+      e.preventDefault();
+      if (!t.value || t.classList.contains('didascalia')) this.azioni.immagine(this.node.attrs.id, ant.id, file);
+    });
     // Sotto l'area, una copia trasparente del testo con i punti trovati dalla ricerca evidenziati.
     const campo = document.createElement('div');
     campo.className = 'campo-anteprima';
@@ -259,9 +298,26 @@ class VistaRiga implements NodeView {
     segni.setAttribute('aria-hidden', 'true');
     t.addEventListener('scroll', () => (segni.scrollLeft = t.scrollLeft));
     campo.append(segni, t);
-    el.replaceChildren(testa, campo, piede);
+    const figura = creaFigura({
+      trova: () => this.azioni.trovaImmagine(figura.dataset.src!),
+      cartella: () => this.azioni.cartella(),
+    });
+    el.replaceChildren(testa, figura, campo, piede);
+    this.disegnaFiguraAlternativa(el, ant);
     disegnaSegni(segni, t, ant);
     requestAnimationFrame(() => cresci(t));
+  }
+
+  private disegnaFiguraAlternativa(el: HTMLElement, ant: Anteprima) {
+    disegnaFigura(el.querySelector('.figura') as HTMLElement, ant.figura);
+    const t = el.querySelector('textarea') as HTMLTextAreaElement;
+    t.classList.toggle('didascalia', ant.figura !== null);
+    t.placeholder = ant.figura !== null ? 'Didascalia (facoltativa)' : 'Scrivi l’alternativa…';
+    // "Immagine…" serve solo dove può andare: un'alternativa ancora vuota, o un'altra immagine.
+    const b = el.querySelector('.metti-immagine') as HTMLElement;
+    b.hidden = ant.figura === null && ant.testo !== '';
+    b.textContent = ant.figura === null ? 'Immagine…' : 'Cambia…';
+    b.title = ant.figura === null ? 'Metti un’immagine in questa alternativa' : 'Cambia l’immagine di questa alternativa';
   }
 
   /** Il ◇: per ora dice che cosa si potrà fare di questo paragrafo e quando arriva. */

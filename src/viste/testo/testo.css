@@ -267,3 +267,24 @@
 }
 .app:not(.struttura) .editor-branch .citazione:hover::after { text-decoration-color: var(--tenue); }
 .app:not(.struttura) .editor-branch .citazione.mancante::after { text-decoration-color: var(--accento); text-decoration-style: dashed; }
+
+/* Immagini: il disegno, e sotto la didascalia, che è il testo del paragrafo. */
+.figura { position: relative; margin-bottom: 8px; user-select: none; }
+.figura[hidden] { display: none; }
+.figura img { display: block; max-width: 100%; max-height: 560px; width: auto; height: auto; cursor: pointer; }
+.riga.con-figura .centro, .anteprima textarea.didascalia { font-size: .88em; }
+.figura-azioni { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; opacity: 0; font: 400 12px/1 var(--carattere-ui); }
+.figura:hover .figura-azioni, .figura-azioni:focus-within { opacity: 1; }
+.figura-azioni button { height: 24px; padding: 0 8px; border-radius: 4px; background: var(--foglio); color: var(--inchiostro); border: 1px solid var(--filetto); }
+.figura-azioni button:hover { border-color: var(--tenue); }
+.figura.manca { border-top: 1px solid var(--filetto); border-bottom: 1px solid var(--filetto); padding: 16px 0 12px; font: 400 13px/1.4 var(--carattere-ui); color: var(--tenue); }
+.figura-manca { margin: 0 0 8px; overflow-wrap: anywhere; }
+.figura-rimedi { display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.figura-rimedi button { height: 24px; color: var(--inchiostro); text-decoration: underline; text-decoration-color: var(--filetto); text-underline-offset: 3px; }
+.figura-rimedi button:hover { text-decoration-color: var(--inchiostro); }
+.riga .anteprima .figura + .campo-anteprima { min-height: 0; }
+.struttura .riga.con-figura .centro::before { content: attr(data-prima); color: var(--tenue); position: static; font-style: normal; }
+.struttura .riga.con-figura .centro::after { content: attr(data-dopo); color: var(--tenue); word-break: break-all; }
+@media (max-width: 700px) {
+  .figura-azioni { opacity: 1; }
+}

@@ -3,6 +3,7 @@
 // elenchi, citazione). È l'unico posto con dei pulsanti di formattazione: niente barra fissa.
 
 import type { Editor } from '@tiptap/core';
+import { Selection } from '@tiptap/pm/state';
 import type { Destinazione } from '../../motori/traduttore-md';
 
 interface AzioniBarra {
@@ -226,6 +227,9 @@ interface AzioniMenu extends AzioniBarra {
   link(): void;
   alternativa(): void;
   nota(): void;
+  immagine(): void;
+  /** Il cursore è nella didascalia di un'immagine: che cosa si può fare; altrimenti null. */
+  figura(): { cambia(): void; togli(): void } | null;
 }
 
 type Voce = { etichetta: string; tasti?: string; fa: () => void; attiva?: boolean; spenta?: boolean } | '-';
@@ -254,6 +258,7 @@ export class MenuContestuale {
     e.preventDefault();
     this.chiudi();
     const ed = this.editor;
+    this.cursoreQui(e);
     const sel = ed.state.selection;
     const grezzo = sel.$from.depth >= 1 && !!sel.$from.node(1).attrs.grezzo;
     const tipo = sel.$from.index(0) === sel.$to.index(0) ? this.azioni.tipoAttuale() : null;
@@ -272,6 +277,7 @@ export class MenuContestuale {
       ed.commands.focus();
       if (!document.execCommand(cmd)) this.azioni.avvisa(`usa ${cmd === 'paste' ? 'Ctrl+V' : cmd === 'copy' ? 'Ctrl+C' : 'Ctrl+X'}`);
     };
+    const figura = this.azioni.figura();
     const voci: Voce[] = [
       { etichetta: 'Taglia', tasti: 'Ctrl+X', spenta: sel.empty, fa: esegui('cut') },
       { etichetta: 'Copia', tasti: 'Ctrl+C', spenta: sel.empty, fa: esegui('copy') },
@@ -303,6 +309,12 @@ export class MenuContestuale {
       blocco('codice', 'Blocco di codice', 'Ctrl+Alt+C'),
       '-',
       { etichetta: 'Nota', tasti: 'Ctrl+Alt+F', spenta: grezzo, fa: () => this.azioni.nota() },
+      ...(figura
+        ? [
+            { etichetta: 'Cambia immagine…', fa: () => figura.cambia() },
+            { etichetta: 'Togli immagine', fa: () => figura.togli() },
+          ]
+        : [{ etichetta: 'Immagine…', tasti: 'Ctrl+Alt+I', fa: () => this.azioni.immagine() }]),
       { etichetta: 'Nuova alternativa accanto', tasti: '+', fa: () => this.azioni.alternativa() },
     ];
 
@@ -356,6 +368,21 @@ export class MenuContestuale {
       document.addEventListener('keydown', this.via, true);
     });
   };
+
+  /**
+   * Il menu vale per il punto cliccato. Il browser sposta il cursore, ma l'editor lo viene a sapere
+   * dopo: qui lo si porta subito. Una selezione su cui si clicca resta com'è.
+   */
+  private cursoreQui(e: MouseEvent) {
+    const { view, state } = this.editor;
+    const figura = (e.target as Element).closest?.('.figura');
+    const didascalia = figura?.closest('.riga')?.querySelector('.centro');
+    const pos = didascalia ? view.posAtDOM(didascalia, didascalia.childNodes.length) : view.posAtCoords({ left: e.clientX, top: e.clientY })?.pos;
+    if (pos === undefined || pos < 0) return;
+    const { from, to } = state.selection;
+    if (pos >= from && pos <= to) return;
+    view.dispatch(state.tr.setSelection(Selection.near(state.doc.resolve(Math.min(pos, state.doc.content.size)))));
+  }
 
   private chiudi() {
     this.el?.remove();

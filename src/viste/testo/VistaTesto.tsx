@@ -16,7 +16,7 @@ import Strike from '@tiptap/extension-strike';
 import { TextSelection } from '@tiptap/pm/state';
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Avviso, Lato, Nucleo } from '../../nucleo/comandi';
-import type { Elemento, Id, Riga } from '../../nucleo/modello';
+import type { Elemento, Id, Paragrafo, Riga } from '../../nucleo/modello';
 import { convertiBlocco, leggiBlocco, leggiMarkdown, scriviBlocco, type Destinazione, type Forma } from '../../motori/traduttore-md';
 import { Collegamento, DA_NUCLEO, DocumentoBranch, SegnoMd, SoloComandi, Titolo, creaRiga, type Anteprima, type AzioniRiga } from './schema';
 import { leggiInLinea, nodiInLinea, scriviInLinea } from './inline';
@@ -24,9 +24,11 @@ import { NumeriStruttura, PIEGA, RigaAttuale, SegniBlocchi, creaPiegatura } from
 import { BarraFormato, MenuContestuale } from './barra-formato';
 import { RICERCA, Ricerca, type Cerca } from './ricerca';
 import { creaRichiami } from './note';
+import { ridisegnaFigure, scegliFile } from './figura';
 import { FONTI_CAMBIATE, creaCitazioni } from './citazioni';
 import { leggiFonti, trovaCitazioni, type Fonte } from '../../motori/bibliografia';
-import { leggiNote, nuovaEtichetta, scriviNote, testoVisibile } from '../../motori/traduttore-md';
+import { conDidascalia, leggiNote, nuovaEtichetta, partiImmagine, percorsoImmagine, scriviImmagine, scriviNote, testoVisibile } from '../../motori/traduttore-md';
+import * as immagini from '../../servizi/immagini';
 import { trovaInTesto, type Risultato } from '../../servizi/ricerca';
 import './testo.css';
 
@@ -48,7 +50,7 @@ export type AzioneTesto =
   | 'grassetto' | 'corsivo' | 'barrato' | 'codice-in-linea' | 'link'
   | 'paragrafo' | 'titolo-1' | 'titolo-2' | 'titolo-3' | 'elenco' | 'elenco-numerato' | 'citazione' | 'codice'
   | 'alternativa' | 'guarda-sinistra' | 'guarda-destra' | 'manda-sinistra' | 'manda-destra'
-  | 'annulla' | 'ripeti' | 'chiudi-sezioni' | 'apri-sezioni' | 'nota';
+  | 'annulla' | 'ripeti' | 'chiudi-sezioni' | 'apri-sezioni' | 'nota' | 'immagine';
 
 /** Ciò che il guscio può chiedere alla vista Testo. */
 export interface ManigliaTesto {
@@ -63,6 +65,8 @@ export interface ManigliaTesto {
   mostra(r: Risultato): void;
   /** Porta il cursore subito dopo il richiamo di una nota. */
   vaiAlRichiamo(etichetta: string): boolean;
+  /** Immagini lasciate cadere sulla pagina: dove, in altezza (o dove si scrive, senza y). */
+  lasciaImmagini(file: File[], y?: number): void;
   /** Cita una fonte dove si scrive (accanto a una citazione c'è già: la si allunga). */
   cita(codice: string): boolean;
 }
@@ -82,14 +86,16 @@ export interface PropsVistaTesto {
   apriNota?: (etichetta: string, nuova: boolean) => void;
   /** Apri una fonte nel pannello Fonti. */
   apriFonte?: (codice: string) => void;
+  /** Indica la cartella del documento, dove stanno le immagini che mancano (assente = qui non si può). */
+  scegliCartella?: () => void;
 }
 
-export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia, apriNota, apriFonte }: PropsVistaTesto) {
+export function VistaTesto({ nucleo, avvisa, misura, piegati, pieghe, titoloQui, maniglia, apriNota, apriFonte, scegliCartella }: PropsVistaTesto) {
   const ref = useRef<HTMLDivElement>(null);
-  const cb = useRef({ avvisa, misura, pieghe, titoloQui, apriNota, apriFonte });
-  cb.current = { avvisa, misura, pieghe, titoloQui, apriNota, apriFonte };
+  const cb = useRef({ avvisa, misura, pieghe, titoloQui, apriNota, apriFonte, scegliCartella });
+  cb.current = { avvisa, misura, pieghe, titoloQui, apriNota, apriFonte, scegliCartella };
   useEffect(() => {
-    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id), (e, n) => cb.current.apriNota?.(e, n), (k) => cb.current.apriFonte?.(k));
+    const c = new ControlloreTesto(ref.current!, nucleo, (m) => cb.current.avvisa(m), (ms) => cb.current.misura?.(ms), piegati, () => cb.current.pieghe?.(), (id) => cb.current.titoloQui?.(id), (e, n) => cb.current.apriNota?.(e, n), (k) => cb.current.apriFonte?.(k), () => cb.current.scegliCartella ?? null);
     (window as any).__branchEditor = c.editor;
     if (maniglia) maniglia.current = c;
     return () => {
@@ -110,6 +116,7 @@ class ControlloreTesto implements ManigliaTesto {
   /** Le fonti del documento, per comporre le citazioni nel foglio. */
   private fonti: Map<string, Fonte>;
   private smettiFonti: () => void = () => {};
+  private smettiImmagini: () => void = () => {};
   private smetti: () => void;
   private inizioBattuta = 0;
   private barra: BarraFormato;
@@ -127,6 +134,7 @@ class ControlloreTesto implements ManigliaTesto {
     private titoloQui: (id: Id | null) => void,
     private apriNota: (etichetta: string, nuova: boolean) => void,
     private apriFonte: (codice: string) => void,
+    private scegliCartella: () => (() => void) | null,
   ) {
     this.fonti = new Map(leggiFonti(nucleo.leggi().intestazione).map((f) => [f.id, f]));
     const azioni: AzioniRiga = {
@@ -157,11 +165,21 @@ class ControlloreTesto implements ManigliaTesto {
         }
       },
       scriviAlternativa: (riga, paragrafo, testo) => {
-        this.esegui({ nome: 'ScriviTesto', riga, paragrafo, testo: testo.replace(/\n{2,}/g, '\n') }, 'testo-anteprima');
+        const p = this.paragrafo(riga, paragrafo);
+        const figura = p?.tipo === 'immagine' ? partiImmagine(p.testo) : null;
+        this.esegui({ nome: 'ScriviTesto', riga, paragrafo, testo: figura ? conDidascalia(figura, testo) : testo.replace(/\n{2,}/g, '\n') }, 'testo-anteprima');
+      },
+      immagine: (riga, paragrafo, file) => void this.mettiImmagine(riga, paragrafo, file),
+      togliImmagine: (riga) => this.togliImmagine(riga),
+      trovaImmagine: (src) => void this.trovaImmagine(src),
+      cartella: () => this.scegliCartella(),
+      scriviDidascalia: (riga) => {
+        this.vaiA(riga, false);
+        this.editor.view.focus();
       },
       elenco: (riga) => {
         const r = this.nucleo.leggi().corpo.find((e) => e.id === riga) as Riga;
-        const voce = (p: { id: string; testo: string }, centro: boolean) => ({ id: p.id, centro, estratto: p.testo.replace(/\s+/g, ' ').slice(0, 90) || '(vuoto)' });
+        const voce = (p: Paragrafo, centro: boolean) => ({ id: p.id, centro, estratto: (p.tipo === 'immagine' ? 'Immagine: ' + testoVisibile(p.testo, p.tipo).testo : p.testo).replace(/\s+/g, ' ').slice(0, 90) || '(vuoto)' });
         return [...r.sinistra.map((p) => voce(p, false)), ...(r.centro ? [voce(r.centro, true)] : [{ id: '', centro: true, estratto: '(centro vuoto)' }]), ...r.destra.map((p) => voce(p, false))];
       },
     };
@@ -171,7 +189,8 @@ class ControlloreTesto implements ManigliaTesto {
       priority: 1000,
       addKeyboardShortcuts: () => ({
         Enter: () => this.invio(),
-        'Shift-Enter': () => this.editor.commands.insertContent({ type: 'text', text: '\n' }),
+        // Una didascalia è una riga sola: Maiusc+Invio fa come Invio.
+        'Shift-Enter': () => (this.rigaCorrente()?.node.attrs.figura ? this.invio() : this.editor.commands.insertContent({ type: 'text', text: '\n' })),
         'Mod-Enter': () => this.invio(true),
         Backspace: () => this.cancellaIndietro(),
         Delete: () => this.cancellaAvanti(),
@@ -188,12 +207,14 @@ class ControlloreTesto implements ManigliaTesto {
         'Mod-Alt-3': () => this.cambiaTipoQui(3),
         'Mod-Alt-c': () => this.cambiaTipoQui('codice'),
         ArrowDown: () => this.giuInFondo(),
+        ArrowUp: () => this.suInCima(),
         Tab: () => this.rientro(1),
         'Shift-Tab': () => this.rientro(-1),
         'Mod-Shift-7': () => this.cambiaTipoQui('elenco-numerato'),
         'Mod-Shift-8': () => this.cambiaTipoQui('elenco'),
         'Mod-Shift-9': () => this.cambiaTipoQui('citazione'),
         'Mod-Alt-f': () => (this.inserisciNota(), true),
+        'Mod-Alt-i': () => (void this.inserisciImmagini(), true),
         Escape: () => {
           const id = this.rigaCorrente()?.node.attrs.id;
           if (id && this.anteprime.has(id)) {
@@ -234,7 +255,21 @@ class ControlloreTesto implements ManigliaTesto {
         handlePaste: (view, e) => {
           const t = e.clipboardData?.getData('text/plain');
           if (t == null) return false;
+          // Un'immagine copiata (una schermata, una foto). Se c'è anche del testo, come da Word, vince il testo.
+          const file = t ? [] : [...(e.clipboardData?.files ?? [])].filter(immagini.eImmagine);
+          if (file.length) {
+            void this.inserisciImmagini(file);
+            return true;
+          }
           return this.incolla(t.replace(/\r/g, ''));
+        },
+        handleDrop: (_view, e) => {
+          const tutti = [...(e.dataTransfer?.files ?? [])];
+          const file = tutti.filter(immagini.eImmagine);
+          if (!file.length) return false;
+          e.preventDefault();
+          this.lasciaImmagini(file, e.clientY);
+          return true;
         },
         handleTextInput: (_view, _from, _to, testo) => {
           // Scrivere sopra una selezione che attraversa più paragrafi: prima si cancella il tratto.
@@ -280,6 +315,11 @@ class ControlloreTesto implements ManigliaTesto {
         if (r?.node.type.name === 'riga') azioni.aggiungi(r.node.attrs.id, 'destra');
       },
       nota: () => this.inserisciNota(),
+      immagine: () => void this.inserisciImmagini(),
+      figura: () => {
+        const r = this.rigaCorrente();
+        return r?.node.attrs.figura ? { cambia: () => azioni.immagine(r.node.attrs.id, null), togli: () => this.togliImmagine(r.node.attrs.id) } : null;
+      },
     });
 
     this.editor.view.dom.addEventListener('keydown', () => (this.inizioBattuta = performance.now()), true);
@@ -289,6 +329,7 @@ class ControlloreTesto implements ManigliaTesto {
       this.daEditorANucleo(transaction.before, transaction.doc);
     });
     this.smetti = this.nucleo.ascolta((a) => this.daNucleoAEditor(a));
+    this.smettiImmagini = immagini.ascolta(() => this.editor.isDestroyed || ridisegnaFigure(this.editor.view.dom));
     // Fonti cambiate (aggiunte, corrette, tolte): le citazioni nel foglio si ricompongono.
     this.smettiFonti = this.nucleo.ascolta((a) => {
       if (a.dopo.intestazione === a.prima.intestazione || this.editor.isDestroyed) return;
@@ -304,6 +345,7 @@ class ControlloreTesto implements ManigliaTesto {
   distruggi() {
     this.smetti();
     this.smettiFonti();
+    this.smettiImmagini();
     this.barra.distruggi();
     this.menu.distruggi();
     this.editor.destroy();
@@ -382,6 +424,95 @@ class ControlloreTesto implements ManigliaTesto {
     // Il cursore resta subito dopo il richiamo, nel testo; si scrive la nota nel pannello.
     this.vaiAlRichiamo(etichetta);
     this.apriNota(etichetta, true);
+  }
+
+  // ---------------------------------------------------------------- immagini
+
+  /** Un paragrafo di una riga, com'è adesso nel nucleo; null = quello al centro. */
+  private paragrafo(riga: Id, paragrafo: Id | null): Paragrafo | null {
+    const r = this.nucleo.leggi().corpo.find((e) => e.id === riga);
+    if (r?.tipo !== 'riga') return null;
+    return paragrafo === null ? r.centro : ([...r.sinistra, ...(r.centro ? [r.centro] : []), ...r.destra].find((p) => p.id === paragrafo) ?? null);
+  }
+
+  /** Mette i file fra le immagini del documento; quelli che non si possono usare si dicono. */
+  private async raccogli(file: File[]): Promise<string[]> {
+    const out: string[] = [];
+    for (const f of file) {
+      try {
+        out.push(await immagini.aggiungi(f, f.name));
+      } catch (e: any) {
+        this.avvisa(e?.message ?? String(e));
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Immagini nuove dopo un elemento (null = in cima), o dove si scrive: ognuna è un paragrafo suo.
+   * Un paragrafo vuoto diventa l'immagine. Un solo passo di annulla.
+   */
+  async inserisciImmagini(file?: File[], dopo?: Id | null) {
+    const qui = dopo === undefined ? (this.rigaCorrente()?.node.attrs.id ?? null) : dopo;
+    const percorsi = await this.raccogli(file ?? (await scegliFile(true)));
+    if (!percorsi.length || this.editor.isDestroyed) return;
+    const corpo = this.nucleo.leggi().corpo;
+    // Mentre si sceglieva il file la riga può essere sparita: allora in fondo.
+    const k = qui === null ? -1 : corpo.findIndex((e) => e.id === qui);
+    let ultima: Id | null = qui === null ? null : (corpo[k]?.id ?? corpo[corpo.length - 1]?.id ?? null);
+    this.nucleo.raggruppa(() => {
+      percorsi.forEach((p, n) => {
+        const testo = scriviImmagine(p);
+        const r = n === 0 ? corpo.find((e) => e.id === ultima) : undefined;
+        // Lasciata cadere sotto un paragrafo vuoto, o inserita stando in un paragrafo vuoto: lo riempie.
+        if (r?.tipo === 'riga' && !r.centro?.testo) this.esegui({ nome: 'ScriviTesto', riga: r.id, testo, tipo: 'immagine' }, 'testo-immagine');
+        else ultima = this.esegui({ nome: 'NuovaRiga', dopo: ultima, testo, tipo: 'immagine' }, 'testo-immagine')?.creato ?? ultima;
+      });
+    }, 'InserisciImmagine');
+    this.vaiA(ultima ?? undefined, false);
+    this.editor.view.focus();
+  }
+
+  lasciaImmagini(file: File[], y?: number) {
+    if (y === undefined) return void this.inserisciImmagini(file);
+    // Sopra o sotto il paragrafo dove si lascia cadere, secondo la metà più vicina.
+    const figli = [...this.editor.view.dom.children].filter((x) => (x as HTMLElement).dataset.id && (x as HTMLElement).offsetParent) as HTMLElement[];
+    const sotto = figli.findIndex((x) => {
+      const q = x.getBoundingClientRect();
+      return y < (q.top + q.bottom) / 2;
+    });
+    const dopo = sotto < 0 ? figli[figli.length - 1] : figli[sotto - 1];
+    void this.inserisciImmagini(file, dopo?.dataset.id ?? null);
+  }
+
+  /** Mette un'immagine in un paragrafo che c'è già (al centro o accanto); la didascalia resta. */
+  private async mettiImmagine(riga: Id, paragrafo: Id | null, file?: File[]) {
+    const [percorso] = await this.raccogli((file ?? (await scegliFile(false))).slice(0, 1));
+    const p = this.paragrafo(riga, paragrafo);
+    if (!percorso || !p || this.editor.isDestroyed) return;
+    const prima = p.tipo === 'immagine' ? partiImmagine(p.testo) : null;
+    this.nucleo.chiudiPasso();
+    this.esegui({ nome: 'ScriviTesto', riga, paragrafo: paragrafo ?? undefined, testo: scriviImmagine(percorso, prima?.didascalia ?? ''), tipo: 'immagine' }, 'testo-immagine');
+    this.nucleo.chiudiPasso();
+  }
+
+  /** L'immagine al centro sparisce; se c'era una didascalia resta come paragrafo. */
+  private togliImmagine(riga: Id) {
+    const p = this.paragrafo(riga, null);
+    const figura = p?.tipo === 'immagine' ? partiImmagine(p.testo) : null;
+    if (!figura) return;
+    this.nucleo.chiudiPasso();
+    this.esegui({ nome: 'ScriviTesto', riga, testo: figura.didascalia, tipo: 'testo' }, 'testo-immagine');
+    this.nucleo.chiudiPasso();
+    this.vaiA(riga);
+    this.editor.view.focus();
+  }
+
+  /** Il file di un'immagine che non si trova: il testo non cambia, torna solo il disegno. */
+  private async trovaImmagine(src: string) {
+    const [f] = await scegliFile(false);
+    const percorso = percorsoImmagine(src);
+    if (f && percorso && !(await immagini.rimetti(percorso, f))) this.avvisa(`«${f.name}»: il browser non sa mostrare questo formato. Prova con JPG o PNG.`);
   }
 
   vaiAlRichiamo(etichetta: string): boolean {
@@ -559,6 +690,7 @@ class ControlloreTesto implements ManigliaTesto {
       case 'manda-sinistra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('sinistra'));
       case 'manda-destra': return void (this.editor.commands.focus(), this.mandaDiLatoQui('destra'));
       case 'nota': return void this.inserisciNota();
+      case 'immagine': return void this.inserisciImmagini();
       case 'annulla': return void (this.editor.commands.focus(), this.nucleo.annulla('testo-annulla'));
       case 'ripeti': return void (this.editor.commands.focus(), this.nucleo.ripeti('testo-annulla'));
       case 'chiudi-sezioni':
@@ -615,12 +747,20 @@ class ControlloreTesto implements ManigliaTesto {
     }
   }
 
+  private mdFigura = (n: PMNode, didascalia: string): string => conDidascalia(n.attrs.figura, didascalia);
+
+  private haAlternative(id: Id): boolean {
+    const r = this.nucleo.leggi().corpo.find((e) => e.id === id);
+    return r?.tipo === 'riga' && r.sinistra.length + r.destra.length > 0;
+  }
+
   private mdRiga(n: PMNode): string {
     return this.mdTratto(n, 0, n.content.size);
   }
 
   /** Il markdown di un tratto del contenuto di una riga (da/a: posizioni dentro la riga). */
   private mdTratto(n: PMNode, da: number, a: number): string {
+    if (n.attrs.figura) return this.mdFigura(n, scriviInLinea(iter(n.content.cut(da, a))));
     let forma = n.attrs.blocco as Forma | null;
     if (forma?.tipo === 'elenco' && forma.intro && da > 0) forma = { ...forma, intro: false };
     if (forma?.tipo === 'codice') return scriviBlocco(forma, n.textContent.slice(da, a).split('\n'));
@@ -727,7 +867,9 @@ class ControlloreTesto implements ManigliaTesto {
         cambiato = true;
       }
     });
-    if (cambiato) view.dispatch(tr);
+    // Chiuso un *corsivo* scritto a mano, quello che segue torna normale: cambiare gli attributi
+    // non deve farlo dimenticare.
+    if (cambiato) view.dispatch(tr.setStoredMarks(view.state.storedMarks));
   }
 
   // ---------------------------------------------------------------- costruzione nodi
@@ -748,7 +890,8 @@ class ControlloreTesto implements ManigliaTesto {
       return schema.nodes.titolo.create({ id: e.id, livello }, nodiInLinea(schema, testo, false));
     }
     const attrs = this.attributiRiga(e);
-    const testo = e.centro?.testo ?? '';
+    // Di un'immagine si scrive la didascalia (su una riga sola).
+    const testo = attrs.figura ? partiImmagine(e.centro!.testo)!.didascalia.replace(/\s*\n\s*/g, ' ') : (e.centro?.testo ?? '');
     // Elenchi e citazioni semplici: le voci senza segni, una per riga.
     const voci = attrs.blocco ? leggiBlocco(testo)!.voci : null;
     if (voci && attrs.grezzo) {
@@ -776,16 +919,19 @@ class ControlloreTesto implements ManigliaTesto {
       let k = scelta ? lista.findIndex((x) => x.id === scelta) : -1;
       if (k < 0) k = lato === 'sinistra' ? lista.length - 1 : 0;
       const p = lista[k];
-      anteprima = { lato, id: p.id, testo: p.testo, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? k + 1 : r.sinistra.length + 2 + k, totale: r.sinistra.length + r.destra.length + 1 };
+      const figura = p.tipo === 'immagine' ? partiImmagine(p.testo) : null;
+      anteprima = { lato, id: p.id, testo: figura?.didascalia ?? p.testo, figura: figura?.src ?? null, grezzo: !TIPI_SEMPLICI.has(p.tipo), posizione: lato === 'sinistra' ? k + 1 : r.sinistra.length + 2 + k, totale: r.sinistra.length + r.destra.length + 1 };
       const c = this.cercaOra;
       if (c) {
         // I punti trovati si cercano nel testo come si legge e si segnano nel markdown dell'area.
         const v = testoVisibile(p.testo, p.tipo);
-        anteprima.segni = trovaInTesto(v.testo, c.testo, c.opzioni).map(([x, y]) => [v.mappa[x], v.mappa[y - 1] + 1]);
+        const da = figura?.da ?? 0;
+        anteprima.segni = trovaInTesto(v.testo, c.testo, c.opzioni).map(([x, y]) => [v.mappa[x] - da, v.mappa[y - 1] + 1 - da]);
         if (c.attuale?.id === p.id) anteprima.attuale = c.attuale.numero;
       }
     }
     const c = r.centro;
+    const figura = c?.tipo === 'immagine' ? partiImmagine(c.testo) : null;
     let blocco = c && (c.tipo === 'elenco' || c.tipo === 'citazione' || c.tipo === 'codice') ? (leggiBlocco(c.testo)?.forma ?? null) : null;
     // Paragrafo con un elenco attaccato sotto ("frase:\n- uno\n- due").
     if (c && c.tipo === 'testo' && c.testo.includes('\n')) {
@@ -808,6 +954,7 @@ class ControlloreTesto implements ManigliaTesto {
       pos: r.sinistra.length + 1,
       tot: r.sinistra.length + r.destra.length + 1,
       anteprima,
+      figura: figura && { src: figura.src, prima: figura.prima, dopo: figura.dopo },
     };
   }
 
@@ -878,6 +1025,21 @@ class ControlloreTesto implements ManigliaTesto {
       return true;
     }
     const id = n.attrs.id;
+    if (n.attrs.figura) {
+      // All'inizio della didascalia: un paragrafo sopra l'immagine. Altrimenti sotto, con quello che segue.
+      if (r.offset === 0 && n.content.size > 0) this.sopra(r.indice);
+      else if (r.offset >= n.content.size) this.vaiA(this.esegui({ nome: 'NuovaRiga', dopo: id }, 'testo-struttura')?.creato);
+      else this.vaiA(this.esegui({ nome: 'DividiParagrafo', riga: id, prima: this.mdTratto(n, 0, r.offset), dopo: scriviInLinea(iter(n.content.cut(r.offset))) }, 'testo-struttura')?.creato);
+      return true;
+    }
+    // "![didascalia](indirizzo)" scritto a mano, e Invio: diventa un'immagine.
+    if (!n.attrs.grezzo && !n.attrs.blocco && r.offset === n.content.size && partiImmagine(n.textContent)) {
+      this.nucleo.raggruppa(() => {
+        this.esegui({ nome: 'ScriviTesto', riga: id, testo: n.textContent, tipo: 'immagine' }, 'testo-struttura');
+        this.vaiA(this.esegui({ nome: 'NuovaRiga', dopo: id }, 'testo-struttura')?.creato);
+      });
+      return true;
+    }
     // "```" e Invio: comincia un blocco di codice.
     if (!n.attrs.grezzo && !n.attrs.blocco && /^```[^`]*$/.test(n.textContent) && r.offset === n.content.size) {
       this.cambiaTipo(id, 'codice', '');
@@ -919,6 +1081,21 @@ class ControlloreTesto implements ManigliaTesto {
     return true;
   }
 
+  /** Un paragrafo vuoto sopra l'elemento numero k. */
+  private sopra(k: number) {
+    const doc = this.editor.state.doc;
+    this.vaiA(this.esegui({ nome: 'NuovaRiga', dopo: k > 0 ? doc.child(k - 1).attrs.id : null }, 'testo-struttura')?.creato);
+  }
+
+  /** ↑ nella didascalia di un'immagine che apre il documento: un paragrafo nuovo sopra. */
+  private suInCima(): boolean {
+    const r = this.rigaCorrente();
+    if (!r?.node.attrs.figura || r.indice > 0 || !this.editor.state.selection.empty || !this.editor.view.endOfTextblock('up')) return false;
+    this.nucleo.chiudiPasso();
+    this.sopra(0);
+    return true;
+  }
+
   private cancellaIndietro(): boolean {
     const sel = this.editor.state.selection;
     if (!sel.empty) return this.cancellaSelezioneLunga();
@@ -929,10 +1106,20 @@ class ControlloreTesto implements ManigliaTesto {
       this.cambiaTipo(r.node.attrs.id, 'testo');
       return true;
     }
+    if (r.node.attrs.figura) {
+      // ⌫ nella didascalia vuota toglie l'immagine; se c'è del testo non succede niente (c'è «Togli»).
+      if (r.node.content.size === 0) this.togliImmagine(r.node.attrs.id);
+      return true;
+    }
     if (r.indice === 0) return true;
     const doc = this.editor.state.doc;
     const sopra = doc.child(r.indice - 1);
     if (sopra.type.name !== 'riga') return true;
+    if (sopra.attrs.figura && r.node.content.size > 0) {
+      // Un testo non si unisce a un'immagine: il cursore va alla fine della didascalia.
+      this.vaiA(sopra.attrs.id, false);
+      return true;
+    }
     this.nucleo.chiudiPasso();
     const lunghezza = sopra.content.size;
     const e = this.esegui({ nome: 'UnisciRighe', riga: r.node.attrs.id }, 'testo-struttura');
@@ -955,7 +1142,7 @@ class ControlloreTesto implements ManigliaTesto {
     const b = n.attrs.blocco as Forma | null;
     if (b?.tipo === 'elenco' && b.intro) return b.numerato ? 'elenco-numerato' : 'elenco';
     if (b) return b.tipo === 'codice' ? 'codice' : b.tipo === 'citazione' ? 'citazione' : b.numerato ? 'elenco-numerato' : 'elenco';
-    if (n.attrs.grezzo) return 'altro';
+    if (n.attrs.grezzo || n.attrs.figura) return 'altro';
     return 'testo';
   }
 
@@ -976,6 +1163,10 @@ class ControlloreTesto implements ManigliaTesto {
     if (base !== undefined) md = base;
     else if (n.type.name === 'titolo') md = scriviInLinea(iter(n));
     else {
+      if (n.attrs.figura) {
+        this.avvisa('un’immagine non cambia tipo: per scrivere, premi Invio nella didascalia');
+        return false;
+      }
       if (n.attrs.grezzo && !n.attrs.blocco) {
         this.avvisa('questo blocco (tabella, codice o elenco su più livelli) non cambia tipo da qui');
         return false;
@@ -1017,7 +1208,7 @@ class ControlloreTesto implements ManigliaTesto {
   private scorciatoiaBlocco(): boolean {
     if (!this.editor.state.selection.empty) return false;
     const r = this.rigaCorrente();
-    if (!r || r.node.type.name !== 'riga' || r.node.attrs.grezzo || r.node.attrs.blocco) return false;
+    if (!r || r.node.type.name !== 'riga' || r.node.attrs.grezzo || r.node.attrs.blocco || r.node.attrs.figura) return false;
     const verso = SCORCIATOIE_BLOCCO[r.node.textContent.slice(0, r.offset)];
     if (!verso) return false;
     if ((verso === 'elenco' || verso === 'elenco-numerato') && this.attaccaAlParagrafoSopra(r, verso)) return true;
@@ -1087,17 +1278,24 @@ class ControlloreTesto implements ManigliaTesto {
     const primo = doc.child(i);
     const ultimo = doc.child(j);
     const daQui = $a.parentOffset;
+    const resto = () => scriviInLinea(iter(ultimo.content.cut($b.parentOffset)));
     let prima: string;
-    if (primo.type.name === 'titolo') prima = daQui === 0 ? '' : '#'.repeat(primo.attrs.livello) + ' ' + scriviInLinea(iter(primo.content.cut(0, daQui)));
+    let tipo: 'testo' | undefined;
+    let dopo = ultimo.type.name === 'titolo' || ultimo.attrs.figura ? resto() : this.mdTratto(ultimo, $b.parentOffset, ultimo.content.size);
+    if (primo.attrs.figura && i !== j) {
+      // Dall'inizio della didascalia: va via anche l'immagine. Da metà: il resto continua la didascalia.
+      tipo = daQui === 0 ? 'testo' : undefined;
+      prima = daQui === 0 ? '' : this.mdFigura(primo, scriviInLinea(iter(primo.content.cut(0, daQui))) + (this.haAlternative(ultimo.attrs.id) ? '' : dopo));
+      if (daQui > 0 && !this.haAlternative(ultimo.attrs.id)) dopo = '';
+    } else if (primo.type.name === 'titolo') prima = daQui === 0 ? '' : '#'.repeat(primo.attrs.livello) + ' ' + scriviInLinea(iter(primo.content.cut(0, daQui)));
     else prima = this.mdTratto(primo, 0, daQui);
-    const dopo = ultimo.type.name === 'titolo' ? scriviInLinea(iter(ultimo.content.cut($b.parentOffset))) : this.mdTratto(ultimo, $b.parentOffset, ultimo.content.size);
     this.nucleo.chiudiPasso();
     if (i === j) {
       // Tutto il documento è un solo paragrafo (Ctrl+A): basta svuotarlo.
       this.editor.view.dispatch(state.tr.delete($a.pos, $b.pos));
       return true;
     }
-    const e = this.esegui({ nome: 'CancellaTratto', primo: primo.attrs.id, ultimo: ultimo.attrs.id, prima, dopo }, 'testo-struttura');
+    const e = this.esegui({ nome: 'CancellaTratto', primo: primo.attrs.id, ultimo: ultimo.attrs.id, prima, dopo, tipo }, 'testo-struttura');
     if (!e) return true;
     // Il cursore torna dove cominciava la selezione.
     const nuovo = this.editor.state.doc;
@@ -1120,7 +1318,7 @@ class ControlloreTesto implements ManigliaTesto {
     const qui = corpo.find((e) => e.id === r.node.attrs.id);
     const sopra = this.editor.state.doc.child(r.indice - 1);
     if (!qui || qui.tipo !== 'riga' || qui.sinistra.length || qui.destra.length) return false;
-    if (sopra.type.name !== 'riga' || sopra.attrs.grezzo || sopra.attrs.vuoto) return false;
+    if (sopra.type.name !== 'riga' || sopra.attrs.grezzo || sopra.attrs.vuoto || sopra.attrs.figura) return false;
     const formaSopra = sopra.attrs.blocco as Forma | null;
     if (formaSopra && formaSopra.tipo !== 'elenco') return false;
     const mdSopra = this.mdRiga(sopra);
@@ -1147,6 +1345,11 @@ class ControlloreTesto implements ManigliaTesto {
     this.cancellaSelezioneLunga();
     const r0 = this.rigaCorrente();
     const piuParagrafi = /\n[ \t]*\n/.test(t.trim());
+    if (r0?.node.attrs.figura) {
+      // Nella didascalia si incolla su una riga sola.
+      view.dispatch(view.state.tr.insertText(t.trim().replace(/\s*\n\s*/g, ' ')));
+      return true;
+    }
     if (!piuParagrafi || !r0 || r0.node.type.name !== 'riga' || r0.node.attrs.grezzo) {
       // Un solo paragrafo (o dentro un titolo, una tabella, un elenco): si incolla come testo.
       view.dispatch(view.state.tr.insertText(r0?.node.attrs.grezzo ? t : t.replace(/\n{2,}/g, '\n')));
@@ -1174,6 +1377,8 @@ class ControlloreTesto implements ManigliaTesto {
     if (r.indice + 1 >= doc.childCount) return true;
     const sotto = doc.child(r.indice + 1);
     if (sotto.type.name !== 'riga' || r.node.type.name !== 'riga') return true;
+    // Un testo e un'immagine non si uniscono.
+    if ((r.node.attrs.figura && sotto.content.size > 0) || (sotto.attrs.figura && (r.node.attrs.figura || r.node.content.size > 0))) return true;
     this.nucleo.chiudiPasso();
     const pos = sel.from;
     const e = this.esegui({ nome: 'UnisciRighe', riga: sotto.attrs.id }, 'testo-struttura');

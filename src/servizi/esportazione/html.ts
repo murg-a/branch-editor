@@ -2,6 +2,9 @@
 
 import { leggiBlocchi, type Blocco, type Pezzo, type Segni } from './markdown';
 
+/** Indirizzi che la pagina sa mostrare; quelli accanto al file li traduce prima pagina.ts, se ci sono. */
+const SI_VEDE = /^(https?:|data:image\/|blob:)/i;
+
 export function esc(t: string): string {
   return t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -36,7 +39,7 @@ function pezzo(p: Pezzo): string {
     case 'citazione':
       return `<cite${p.mancante ? ' class="mancante"' : ''}>${esc(p.testo)}</cite>`;
     case 'immagine':
-      return `<img src="${esc(p.src)}" alt="${esc(p.alt)}">`;
+      return SI_VEDE.test(p.src) ? `<img src="${esc(p.src)}" alt="${esc(p.alt)}">` : `[Immagine: ${esc(p.src)}]`;
   }
 }
 
@@ -72,11 +75,10 @@ function blocco(n: Blocco): string {
       return `<figure${id} class="tab"><table>${n.testa ? `<thead>${riga('th', n.testa)}</thead>` : ''}<tbody>${n.righe.map((r) => riga('td', r)).join('')}</tbody></table></figure>`;
     }
     case 'figura': {
-      const testa = n.numero ? `<b>Figura ${n.numero}.</b>${n.didascalia ? ' ' : ''}` : '';
-      // Le immagini accanto al file (immagini/foto.jpg) arrivano con la Libreria (pezzo 7):
-      // per ora al loro posto c'è un riquadro con il nome.
-      const img = /^(https?:|data:image\/|blob:)/i.test(n.src) ? `<img src="${esc(n.src)}" alt="${esc(n.alt)}">` : `<span class="manca-immagine">Immagine: ${esc(n.src)}</span>`;
-      return `<figure${id} class="fig">${img}${testa || n.didascalia ? `<figcaption>${testa}${esc(n.didascalia)}</figcaption>` : ''}</figure>`;
+      const scritta = pezziInHtml(n.didascalia);
+      const testa = n.numero ? `<b>Figura ${n.numero}.</b>${scritta ? ' ' : ''}` : '';
+      const img = SI_VEDE.test(n.src) ? `<img src="${esc(n.src)}" alt="${esc(n.alt)}">` : `<span class="manca-immagine">Immagine: ${esc(n.src)}</span>`;
+      return `<figure${id} class="fig">${img}${testa || scritta ? `<figcaption>${testa}${scritta}</figcaption>` : ''}</figure>`;
     }
   }
 }

@@ -5,7 +5,7 @@
 // solo passo, che Ctrl+Z annulla tutto insieme. Non cambia nulla da solo.
 
 import type { Documento, Id, Paragrafo } from '../../nucleo/modello';
-import { leggiNote, scriviNote, testoVisibile, type Visibile } from '../../motori/traduttore-md';
+import { conDidascalia, leggiNote, partiImmagine, scriviNote, testoVisibile, type Visibile } from '../../motori/traduttore-md';
 import type { NoteDelFile } from '../../nucleo/comandi';
 
 export type Ambito = 'tronco' | 'riga' | 'tutto';
@@ -183,6 +183,9 @@ export function preparaSostituzioni(d: Documento, risultati: readonly Risultato[
       nuovo = nuovo.slice(0, r.mdInizio) + sfuggi(con, r) + nuovo.slice(r.mdFine);
       fatti++;
     }
+    // In una didascalia una quadra da sola romperebbe l'immagine.
+    const figura = r0.dove === 'nota' || r0.dove === 'titolo' ? null : partiImmagine(md);
+    if (figura) nuovo = conDidascalia(figura, nuovo.slice(figura.da, nuovo.length - figura.dopo.length));
     if (nuovo !== md && r0.dove === 'nota') noteNuove.set(r0.elemento, nuovo);
     else if (nuovo !== md && r0.dove !== 'nota') cambi.push({ elemento: r0.elemento, paragrafo: r0.dove === 'titolo' ? undefined : r0.paragrafo, dove: r0.dove, testo: nuovo });
   }
