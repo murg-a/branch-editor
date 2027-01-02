@@ -917,7 +917,7 @@ export function App() {
         {accanto.domanda && (
           <div className="avviso con-azioni">
             <p>
-              Salvato «{accanto.domanda.nome}». {accanto.domanda.quante === 1 ? 'La sua immagine è ancora solo nel browser' : `Le sue ${accanto.domanda.quante} immagini sono ancora solo nel browser`}: indica la cartella dove hai salvato il file, e Branch le mette lì accanto.
+              Salvato «{accanto.domanda.nome}». {accanto.domanda.quante === 1 ? 'La sua immagine è ancora solo nel browser' : `Le sue ${accanto.domanda.quante} immagini sono ancora solo nel browser`}: indica la cartella dove hai salvato il file, e Branch {accanto.domanda.quante === 1 ? 'la' : 'le'} mette lì accanto.
             </p>
             <div className="azioni-avviso">
               <button className="primaria" onClick={accanto.scegli}>

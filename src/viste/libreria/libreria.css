@@ -18,7 +18,7 @@
 .voce-libreria.cartella { display: flex; align-items: baseline; gap: 6px; padding-right: 36px; color: var(--tenue); font-weight: 600; }
 .voce-libreria.cartella svg { fill: currentColor; flex-shrink: 0; }
 .voce-libreria.cartella svg.chiuso { transform: rotate(-90deg); }
-.aggiungi-qui { position: absolute; right: 8px; top: 4px; width: 24px; height: 24px; border-radius: 4px; color: var(--tenue); font-size: 16px; line-height: 1; opacity: 0; }
+.aggiungi-qui.consiglio { position: absolute; right: 8px; top: 4px; width: 24px; height: 24px; border-radius: 4px; color: var(--tenue); font-size: 16px; line-height: 1; opacity: 0; }
 .riga-cartella:hover .aggiungi-qui, .aggiungi-qui:focus-visible { opacity: 1; }
 .aggiungi-qui:hover { background: color-mix(in srgb, var(--tenue) 14%, transparent); color: var(--inchiostro); }
 .aggiungi-qui.consiglio:hover::after { left: auto; right: 0; transform: none; }

@@ -60,11 +60,12 @@ export function usaCartella({ nucleo, posto, avvisa, riscrivi }: Serve) {
   };
 
   const scrivi = async (aMano: boolean): Promise<void> => {
+    const p = posto.current;
     const nuove = await immagini.daScrivere(usate(), aMano);
     if (!nuove.length) return;
     const { fallite, cambiate } = await immagini.scriviNellaCartella(nuove);
     if (fallite) avvisa(fallite === 1 ? 'Un’immagine non si è potuta scrivere accanto al file: resta nella copia del browser.' : `${fallite} immagini non si sono potute scrivere accanto al file: restano nella copia del browser.`);
-    if (cambiate.size) {
+    if (cambiate.size && posto.current === p) {
       // Nella cartella c'era già un altro file con lo stesso nome: il testo segue il nome nuovo.
       nucleo.esegui({ nome: 'RipristinaVersione', documento: conPercorsi(nucleo.leggi(), cambiate) }, 'immagini');
       await riscrivi();

@@ -316,7 +316,8 @@ class VistaRiga implements NodeView {
     // "Immagine…" serve solo dove può andare: un'alternativa ancora vuota, o un'altra immagine.
     const b = el.querySelector('.metti-immagine') as HTMLElement;
     b.hidden = ant.figura === null && ant.testo !== '';
-    b.textContent = ant.figura === null ? 'Immagine…' : 'Cambia immagine…';
+    b.textContent = ant.figura === null ? 'Immagine…' : 'Cambia…';
+    b.title = ant.figura === null ? 'Metti un’immagine in questa alternativa' : 'Cambia l’immagine di questa alternativa';
   }
 
   /** Il ◇: per ora dice che cosa si potrà fare di questo paragrafo e quando arriva. */

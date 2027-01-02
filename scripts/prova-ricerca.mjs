@@ -27,7 +27,7 @@ const testoFile = () => page.evaluate(() => window.__branchNucleo.leggi());
 
 // 0. Il testo in cui si cerca è proprio quello che si vede nel foglio (per tutti i file d'esempio).
 let diversi = [];
-for (const f of readdirSync('test/esempi')) {
+for (const f of readdirSync('test/esempi').filter((x) => x.endsWith('.md'))) {
   await page.evaluate((t) => window.__branchProva.carica(t), readFileSync(`test/esempi/${f}`, 'utf8'));
   await pausa(100);
   const d = await page.evaluate(() => {

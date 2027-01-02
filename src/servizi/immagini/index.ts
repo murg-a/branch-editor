@@ -288,7 +288,9 @@ export async function scriviNellaCartella(percorsi: readonly string[]): Promise<
       const gia = await c.leggi(q);
       if (g !== giro || c !== cartella) return { fallite, cambiate };
       if ((gia && !(await uguali(gia, d.blob))) || (altro && !(await uguali(altro.blob, d.blob)))) continue;
-      if (!gia && !(await c.scrivi(q, d.blob))) fallite++;
+      const scritta = !!gia || (await c.scrivi(q, d.blob));
+      if (g !== giro) return { fallite, cambiate: new Map() };
+      if (!scritta) fallite++;
       else {
         await deponi(q, d.blob, true);
         if (q !== p) cambiate.set(p, q);

@@ -33,6 +33,17 @@ const impaginato = async (timeout = 60000) => {
 const riquadro = () => page.frame({ url: /srcdoc/ });
 const testiPagine = () => riquadro().evaluate(() => [...document.querySelectorAll('.pagedjs_page')].map((p) => p.querySelector('.pagedjs_page_content')?.innerText.replace(/\s+/g, ' ').trim() ?? ''));
 const numeroPagine = async () => Number((await page.textContent('.conteggio-pagine')).match(/(\d+) pagin/)?.[1] ?? -1);
+/** La pagina dell'anteprima, da aprire altrove: le immagini (blob:, leggibili solo qui) vanno scritte dentro. */
+const impaginabile = () =>
+  page.$eval('.riquadro-anteprima', async (i) => {
+    let h = i.srcdoc;
+    for (const b of new Set(h.match(/blob:[^"']+/g) ?? [])) {
+      const dati = await (await fetch(b)).blob();
+      const url = await new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(dati); });
+      h = h.replaceAll(b, url);
+    }
+    return h;
+  });
 
 // 1. Documento d'esempio; Ctrl+Maiusc+E apre la finestra.
 await page.evaluate(() => window.__branchProva.esempio());
@@ -47,6 +58,8 @@ verifica('le scelte salvate nel file valgono (stile Accademico, frontespizio e i
 const tuttoIlTesto = testi.join(' ');
 verifica('escono solo i centri: niente alternative né In attesa', tuttoIlTesto.includes('Il porto nasce come approdo riparato') && !tuttoIlTesto.includes('Il porto nasce nel Medioevo.') && !tuttoIlTesto.includes('Materiale tenuto da parte') && !tuttoIlTesto.includes('trascinato in attesa'));
 verifica('citazione composta e nota numerata', tuttoIlTesto.includes('come racconta (Rossi 2020, p. 12)') && tuttoIlTesto.includes('e basta.1'));
+const figure = await riquadro().evaluate(() => [...document.querySelectorAll('figure.fig')].map((f) => ({ larga: f.querySelector('img')?.naturalWidth ?? 0, testo: f.textContent.replace(/\s+/g, ' ').trim() })).filter((f) => f.testo));
+verifica('l’immagine accanto al file si vede, con la sua didascalia', figure.length === 1 && figure[0].larga > 100 && figure[0].testo === 'Il molo vecchio nel 1910', JSON.stringify(figure));
 const inFondo = testi.slice(2).join(' ');
 verifica('bibliografia prima delle note, in fondo', inFondo.indexOf('Bibliografia Rossi, Maria. 2020. Porti del Mediterraneo.') > 0 && inFondo.endsWith('Note 1Testo della nota, con citazione (Rossi 2020).'), inFondo.slice(-160));
 const numeriIndice = await riquadro().evaluate(() => [...document.querySelectorAll('nav p b a')].map((a) => getComputedStyle(a, '::after').content));
@@ -93,7 +106,7 @@ verifica('le scelte sono nel file', f.includes('  esportazione: { stile: accadem
 verifica('e il resto dell’intestazione è com’era', f.includes('  slide: { sezioni: capitoli, tema: carta, carattere: serif, formato: 16:9 }') && f.includes('references:\n  - id: rossi2020'));
 
 // 5. La stampa vera (PDF di Chromium) ha le stesse pagine dell'anteprima.
-const html = await page.$eval('.riquadro-anteprima', (i) => i.srcdoc);
+const html = await impaginabile();
 const n = await numeroPagine();
 const p2 = await browser.newPage();
 await p2.setContent(html);
@@ -108,7 +121,7 @@ await p2.close();
 
 // 5b. Gli altri stili: ciascuno impagina; scegliere uno stile rimette le sue scelte.
 const pdfDi = async () => {
-  const h = await page.$eval('.riquadro-anteprima', (i) => i.srcdoc);
+  const h = await impaginabile();
   const q = await browser.newPage();
   await q.setContent(h);
   await q.waitForFunction(() => document.querySelector('.pagedjs_pages') && document.fonts.status === 'loaded', null, { timeout: 30000 });
