@@ -160,6 +160,9 @@ export async function cercaPerFile(nome: string, maniglia?: any): Promise<string
   return null;
 }
 
+/** I documenti salvati su un file: riaprendolo si ritrovano, anche se non sono più fra le copie del browser. */
+export const conFile = async (): Promise<string[]> => ((await transazione('readonly', (t) => t.objectStore('documenti').getAllKeys())) ?? []) as string[];
+
 /**
  * Toglie le versioni di documenti che non si possono più riaprire: mai salvati su un file e non
  * più fra le copie del browser (vive). Quelle con ★ e quelle di oggi non si toccano: la copia può arrivare fra poco.
@@ -167,8 +170,7 @@ export async function cercaPerFile(nome: string, maniglia?: any): Promise<string
 export function pulisci(vive: readonly string[]): Promise<void> {
   return inCoda(async () => {
     const tutte = ((await transazione('readonly', (t) => t.objectStore('versioni').getAll())) ?? []) as Versione[];
-    const conFile = ((await transazione('readonly', (t) => t.objectStore('documenti').getAllKeys())) ?? []) as string[];
-    const tenute = new Set([...vive, ...conFile, ...tutte.filter((v) => v.quando > Date.now() - GIORNO).map((v) => v.documento)]);
+    const tenute = new Set([...vive, ...(await conFile()), ...tutte.filter((v) => v.quando > Date.now() - GIORNO).map((v) => v.documento)]);
     const via = tutte.filter((v) => !v.nome && !tenute.has(v.documento));
     if (!via.length) return;
     await transazione('readwrite', (t) => {

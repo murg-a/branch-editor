@@ -200,12 +200,13 @@ export function inOdt(c: DocumentoComposto, imp: Impostazioni, stile: StileEspor
   let figure = 0;
   const figura = (f: Figura, x: Extra = {}): string => {
     const im = disegno(f.src, f.alt) ?? scritto(`[Immagine: ${f.src}]`);
-    const didascalia = f.numero || f.didascalia;
+    const scritta = f.didascalia.length > 0;
+    const didascalia = f.numero || scritta;
     const corpo = `<text:p text:style-name="${stileParagrafo('figura', { ...x, dopo: didascalia ? undefined : valore(d, 'didascalia', 'dopo') })}">${segnalibro(f.ancora)}${im}</text:p>`;
     if (!didascalia) return corpo;
     const k = figure++;
-    const numero = f.numero ? nellaCornice(nomeAspetto(d.sillabazione ? { corsivo: true } : { grassetto: true }), `Figura <text:sequence text:ref-name="refFigura${k}" text:name="Figura" text:formula="ooow:Figura+1" style:num-format="1">${f.numero}</text:sequence>.`) + (f.didascalia ? ' ' : '') : '';
-    return corpo + `<text:p text:style-name="${stileParagrafo('didascalia', { dopo: x.dopo })}">${numero}${scritto(f.didascalia)}</text:p>`;
+    const numero = f.numero ? nellaCornice(nomeAspetto(d.sillabazione ? { corsivo: true } : { grassetto: true }), `Figura <text:sequence text:ref-name="refFigura${k}" text:name="Figura" text:formula="ooow:Figura+1" style:num-format="1">${f.numero}</text:sequence>.`) + (scritta ? ' ' : '') : '';
+    return corpo + `<text:p text:style-name="${stileParagrafo('didascalia', { dopo: x.dopo })}">${numero}${scriviPezzi(f.didascalia)}</text:p>`;
   };
   let tabelle = 0;
   const tabella = (t: Tabella, x: Extra = {}): string => {

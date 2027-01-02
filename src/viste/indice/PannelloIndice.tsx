@@ -3,7 +3,7 @@
 // - triangolo: richiude la sezione (anche nel Testo: è lo stesso stato);
 // - trascinare un titolo sposta tutto il suo capitolo (comando SpostaCapitolo, un solo ↶);
 //   da tastiera: Alt+↑ / Alt+↓ sul titolo scelto.
-// Il pannello si apre sopra la scrivania e non sposta il foglio.
+// La cornice con le schede (Indice, Libreria) è del guscio.
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import type { Nucleo } from '../../nucleo/comandi';
@@ -156,20 +156,7 @@ export function PannelloIndice(p: PropsIndice) {
   };
 
   return (
-    <aside className="pannello pannello-indice" aria-label="Indice" onDragOver={(e) => preso && e.preventDefault()} onDrop={lascia}>
-      <div className="schede-pannello" role="tablist">
-        <button className="scheda-pannello" role="tab" aria-selected="true">
-          Indice
-        </button>
-        <button className="scheda-pannello consiglio consiglio-giu" role="tab" aria-selected="false" disabled data-consiglio="Libreria · arriva con la fase 2">
-          Libreria
-        </button>
-        <button className="chiudi-pannello consiglio consiglio-giu" aria-label="Chiudi l’indice" data-consiglio="Chiudi · Ctrl+\" onClick={p.chiudi}>
-          <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.4" aria-hidden="true">
-            <path d="M1 1l8 8M9 1l-8 8" />
-          </svg>
-        </button>
-      </div>
+    <div className="corpo-indice" onDragOver={(e) => preso && e.preventDefault()} onDrop={lascia}>
       {voci.length === 0 ? (
         <p className="indice-vuoto">
           Ancora nessun titolo. Per farne uno scrivi <kbd>#</kbd> e uno spazio all’inizio di un paragrafo (o Ctrl+Alt+1).
@@ -223,6 +210,6 @@ export function PannelloIndice(p: PropsIndice) {
         </ol>
       )}
       {voci.length > 1 && <p className="aiuto-indice">Trascina un titolo per spostare tutto il capitolo · Alt+↑ ↓</p>}
-    </aside>
+    </div>
   );
 }

@@ -66,7 +66,8 @@ export function Ricerca({ nucleo, stato, cambia, evidenzia, mostra, risultati: a
     campo.current?.select();
   }, [richiamo]);
   useEffect(() => {
-    if (stato.sostituisci) campoCon.current?.focus();
+    // Senza niente da cercare si comincia dal campo di sopra.
+    if (stato.sostituisci && stato.testo) campoCon.current?.focus();
   }, [stato.sostituisci]);
 
   const doc = nucleo.leggi();

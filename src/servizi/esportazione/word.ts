@@ -216,12 +216,13 @@ export function inWord(c: DocumentoComposto, imp: Impostazioni, stile: StileEspo
   };
   const figura = (f: Figura, legame: Legami, x: Extra = {}): string => {
     const im = disegno(f.src, f.alt, legame, larghezzaTesto, 120) ?? corsa(`[Immagine: ${f.src}]`);
-    const didascalia = f.numero || f.didascalia;
+    const scritta = f.didascalia.length > 0;
+    const didascalia = f.numero || scritta;
     const corpo = `<w:p><w:pPr><w:pStyle w:val="Figura"/>${didascalia ? '' : '<w:keepNext w:val="0"/>'}${x.nuovaPagina ? '<w:pageBreakBefore/>' : ''}${spazio(x.prima, didascalia ? undefined : valore(d, 'didascalia', 'dopo'))}</w:pPr>${conSegnalibro(f.ancora, im)}</w:p>`;
     if (!didascalia) return corpo;
     const forte = `<w:rPr>${d.sillabazione ? '<w:i/>' : '<w:b/>'}</w:rPr>`;
-    const numero = f.numero ? corsa('Figura ', forte) + campo('SEQ Figura \\* ARABIC', String(f.numero), forte) + corsa('.', forte) + (f.didascalia ? corsa(' ') : '') : '';
-    return corpo + `<w:p><w:pPr><w:pStyle w:val="Caption"/>${spazio(undefined, x.dopo)}</w:pPr>${numero}${f.didascalia ? corsa(f.didascalia) : ''}</w:p>`;
+    const numero = f.numero ? corsa('Figura ', forte) + campo('SEQ Figura \\* ARABIC', String(f.numero), forte) + corsa('.', forte) + (scritta ? corsa(' ') : '') : '';
+    return corpo + `<w:p><w:pPr><w:pStyle w:val="Caption"/>${spazio(undefined, x.dopo)}</w:pPr>${numero}${scriviPezzi(f.didascalia, legame)}</w:p>`;
   };
   const tabella = (t: Tabella, legame: Legami): string => {
     const larga = larghezzaTesto - d.tabella.sinistra;

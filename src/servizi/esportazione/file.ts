@@ -1,6 +1,7 @@
 // Servizi · Esportazione — crea il file Word o ODT
 // Mette insieme il documento composto, i caratteri dell'app e le immagini del testo. È l'unica
-// parte dell'esportazione che legge qualcosa da fuori (le immagini con un indirizzo di rete).
+// parte dell'esportazione che legge qualcosa da fuori: le immagini di rete le scarica, quelle accanto
+// al documento le chiede a chi le tiene (accanto).
 
 import type { Documento } from '../../nucleo/modello';
 import { CARATTERI_DOCUMENTO } from '../../motori/temi/caratteri';
@@ -11,6 +12,7 @@ import type { Formato, Impostazioni } from './impostazioni';
 import type { Blocco, Pezzo } from './markdown';
 import { inOdt } from './odt';
 import { inWord } from './word';
+import { preparaFoto } from './foto';
 
 export const FORMATI: Record<Formato, { nome: string; estensione: string; mime: string; descrizione: string }> = {
   pdf: { nome: 'PDF', estensione: 'pdf', mime: 'application/pdf', descrizione: 'Documento PDF' },
@@ -18,12 +20,15 @@ export const FORMATI: Record<Formato, { nome: string; estensione: string; mime: 
   odt: { nome: 'ODT', estensione: 'odt', mime: 'application/vnd.oasis.opendocument.text', descrizione: 'Documento OpenDocument' },
 };
 
-export async function creaFile(formato: 'docx' | 'odt', d: Documento, imp: Impostazioni, nomeFile: string | undefined, pagine: ReadonlyMap<string, number>): Promise<{ dati: Uint8Array; immaginiMancanti: string[] }> {
+/** I dati di un'immagine che sta accanto al documento ("immagini/foto.jpg"); null se non c'è. */
+export type LeggiAccanto = (src: string) => Promise<Blob | null>;
+
+export async function creaFile(formato: 'docx' | 'odt', d: Documento, imp: Impostazioni, nomeFile: string | undefined, pagine: ReadonlyMap<string, number>, accanto: LeggiAccanto = async () => null): Promise<{ dati: Uint8Array; immaginiMancanti: string[] }> {
   const c = componi(d, imp, nomeFile);
   const indirizzi = [...new Set(immagini([...c.corpo, ...c.note.flat(), ...c.riassunto]))];
   const [caratteri, lette] = await Promise.all([
     Promise.all(CARATTERI_DOCUMENTO.map(async ({ url, ...x }) => ({ ...x, woff: new Uint8Array(await (await fetch(url)).arrayBuffer()) }))),
-    Promise.all(indirizzi.map(async (src) => [src, await leggiImmagine(src)] as const)),
+    Promise.all(indirizzi.map(async (src) => [src, await leggiImmagine(src, accanto)] as const)),
   ]);
   const corredo: Corredo = { caratteri, pagine, immagini: new Map(lette.filter((x): x is [string, Immagine] => x[1] !== null)) };
   const scrivi = formato === 'docx' ? inWord : inOdt;
@@ -44,38 +49,15 @@ function immagini(blocchi: readonly Blocco[]): string[] {
 }
 
 /** null se l'immagine non si può leggere: nel documento resta il suo nome. */
-async function leggiImmagine(src: string): Promise<Immagine | null> {
-  // Le immagini accanto al file (immagini/foto.jpg) arrivano con la Libreria (pezzo 7).
-  if (!/^(https?:|data:image\/|blob:)/i.test(src)) return null;
+async function leggiImmagine(src: string, accanto: LeggiAccanto): Promise<Immagine | null> {
   try {
+    if (!/^(https?:|data:image\/|blob:)/i.test(src)) {
+      const b = await accanto(src);
+      return b && (await preparaFoto(b));
+    }
     const r = await fetch(src, { signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return null;
-    const blob = await r.blob();
-    const figura = await disegnabile(blob);
-    const { larghezza, altezza } = figura;
-    if (!larghezza || !altezza) return null;
-    const tipo = blob.type.match(/^image\/(png|jpeg|gif)$/)?.[1] as Immagine['tipo'] | undefined;
-    if (tipo) return { dati: new Uint8Array(await blob.arrayBuffer()), tipo, larghezza, altezza };
-    // Gli altri formati (webp, svg…) diventano PNG, che Word e LibreOffice leggono di sicuro.
-    const tela = document.createElement('canvas');
-    tela.width = larghezza;
-    tela.height = altezza;
-    tela.getContext('2d')!.drawImage(figura.immagine, 0, 0, larghezza, altezza);
-    const png = await new Promise<Blob | null>((ok) => tela.toBlob(ok, 'image/png'));
-    return png && { dati: new Uint8Array(await png.arrayBuffer()), tipo: 'png', larghezza, altezza };
+    return r.ok ? await preparaFoto(await r.blob()) : null;
   } catch {
     return null;
-  }
-}
-
-async function disegnabile(blob: Blob): Promise<{ immagine: HTMLImageElement; larghezza: number; altezza: number }> {
-  const url = URL.createObjectURL(blob);
-  try {
-    const immagine = new Image();
-    immagine.src = url;
-    await immagine.decode();
-    return { immagine, larghezza: immagine.naturalWidth, altezza: immagine.naturalHeight };
-  } finally {
-    URL.revokeObjectURL(url);
   }
 }

@@ -21,9 +21,9 @@ import {
 export type Lato = 'sinistra' | 'destra';
 
 export type Comando =
-  | { nome: 'ScriviTesto'; riga: Id; paragrafo?: Id; testo: string }
+  | { nome: 'ScriviTesto'; riga: Id; paragrafo?: Id; testo: string; /** se cambia, es. ci si mette un'immagine */ tipo?: TipoBlocco }
   | { nome: 'ScriviTitolo'; titolo: Id; testo: string }
-  | { nome: 'NuovaRiga'; dopo: Id; testo?: string }
+  | { nome: 'NuovaRiga'; /** null = in cima al documento */ dopo: Id | null; testo?: string; tipo?: TipoBlocco }
   | { nome: 'DividiParagrafo'; riga: Id; prima: string; dopo: string }
   | { nome: 'UnisciRighe'; riga: Id }
   | { nome: 'EliminaParagrafo'; riga: Id; paragrafo: Id }
@@ -40,7 +40,7 @@ export type Comando =
   | { nome: 'ImpostaTitoloScheda'; paragrafo: Id; titolo: string }
   | { nome: 'CambiaTipo'; elemento: Id; in: TipoBlocco | 'titolo'; testo: string }
   | { nome: 'Incolla'; riga: Id; prima: string; dopo: string; elementi: Elemento[] }
-  | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string }
+  | { nome: 'CancellaTratto'; primo: Id; ultimo: Id; prima: string; dopo: string; /** il tipo di ciò che resta nel primo, se cambia */ tipo?: TipoBlocco }
   /** Sposta un titolo con tutto il suo capitolo prima di un altro titolo (null = in fondo). Solo dall'Indice. */
   | { nome: 'SpostaCapitolo'; titolo: Id; prima: Id | null }
   | { nome: 'SostituisciDocumento'; documento: Documento }
@@ -320,10 +320,10 @@ export class Nucleo {
           // Cancellato dall'inizio del titolo: al suo posto resta un paragrafo.
           lista.push(c.prima === '' ? { tipo: 'riga', id: primo.id, sinistra: [], centro: this.nuovoParagrafo(testoPrimo), destra: [] } : { ...primo, testo: testoPrimo });
         } else if (primo.centro) {
-          lista.push(testoPrimo === '' && haAlternative(primo) ? { ...primo, centro: null } : { ...primo, centro: { ...primo.centro, testo: testoPrimo } });
-        } else lista.push(testoPrimo ? { ...primo, centro: this.nuovoParagrafo(testoPrimo) } : primo);
+          lista.push(testoPrimo === '' && haAlternative(primo) ? { ...primo, centro: null } : { ...primo, centro: { ...primo.centro, tipo: c.tipo ?? primo.centro.tipo, testo: testoPrimo } });
+        } else lista.push(testoPrimo ? { ...primo, centro: { ...this.nuovoParagrafo(testoPrimo), tipo: c.tipo ?? 'testo' } } : primo);
         for (const e of d.corpo.slice(i + 1, j)) if (e.tipo === 'riga' && haAlternative(e)) lista.push(e.centro ? { ...e, centro: null } : e);
-        if (!unisci && ultimo.tipo === 'riga') lista.push(c.dopo ? { ...ultimo, centro: ultimo.centro ? { ...ultimo.centro, testo: c.dopo } : this.nuovoParagrafo(c.dopo) } : { ...ultimo, centro: null });
+        if (!unisci && ultimo.tipo === 'riga') lista.push(c.dopo ? { ...ultimo, centro: ultimo.centro ? { ...ultimo.centro, tipo: ultimo.centro.tipo === 'immagine' ? 'testo' : ultimo.centro.tipo, testo: c.dopo } : this.nuovoParagrafo(c.dopo) } : { ...ultimo, centro: null });
         else lista[lista.length - 1] = { ...lista[lista.length - 1], spazioDopo: ultimo.spazioDopo } as Elemento;
         const corpo = d.corpo.slice();
         corpo.splice(i, j - i + 1, ...lista);
@@ -366,15 +366,16 @@ export class Nucleo {
           // centro
           if (!r.centro) {
             if (c.testo === '') return [d, undefined];
-            const p = this.nuovoParagrafo(c.testo);
+            const p = { ...this.nuovoParagrafo(c.testo), tipo: c.tipo ?? 'testo' };
             return [conRiga(d, i, { ...r, centro: p }), p.id];
           }
-          if (r.centro.testo === c.testo) return [d, undefined];
+          const tipo = c.tipo ?? r.centro.tipo;
+          if (r.centro.testo === c.testo && r.centro.tipo === tipo) return [d, undefined];
           // Cancellato tutto il centro di una riga con alternative: il centro resta vuoto.
           if (c.testo === '' && haAlternative(r)) return [conRiga(d, i, { ...r, centro: null }), undefined];
-          return [conRiga(d, i, { ...r, centro: { ...r.centro, testo: c.testo } }), undefined];
+          return [conRiga(d, i, { ...r, centro: { ...r.centro, tipo, testo: c.testo } }), undefined];
         }
-        const nuova = sostituisciParagrafo(r, c.paragrafo, (p) => (p.testo === c.testo ? p : { ...p, testo: c.testo }));
+        const nuova = sostituisciParagrafo(r, c.paragrafo, (p) => (p.testo === c.testo && p.tipo === (c.tipo ?? p.tipo) ? p : { ...p, tipo: c.tipo ?? p.tipo, testo: c.testo }));
         return [nuova === r ? d : conRiga(d, i, nuova), undefined];
       }
 
@@ -387,8 +388,8 @@ export class Nucleo {
       }
 
       case 'NuovaRiga': {
-        const i = indice(d, c.dopo);
-        const nuova: Riga = { tipo: 'riga', id: nuovoId('r', this.usati), sinistra: [], centro: this.nuovoParagrafo(c.testo ?? ''), destra: [] };
+        const i = c.dopo === null ? -1 : indice(d, c.dopo);
+        const nuova: Riga = { tipo: 'riga', id: nuovoId('r', this.usati), sinistra: [], centro: { ...this.nuovoParagrafo(c.testo ?? ''), tipo: c.tipo ?? 'testo' }, destra: [] };
         return [inserisci(d, i + 1, nuova), nuova.id];
       }
 
@@ -409,7 +410,9 @@ export class Nucleo {
         if (haAlternative(r)) rifiuta('questa riga ha alternative: spostale o mettile in attesa prima di unire');
         const s = sopra as Riga;
         const testoSotto = r.centro?.testo ?? '';
-        const centro = s.centro ? { ...s.centro, testo: s.centro.testo + testoSotto } : this.nuovoParagrafo(testoSotto);
+        if (testoSotto && (s.centro?.tipo === 'immagine' || (r.centro?.tipo === 'immagine' && s.centro?.testo))) rifiuta('un’immagine sta da sola nel suo paragrafo');
+        // Sopra non c'è niente di scritto: resta il paragrafo di sotto, con il suo tipo.
+        const centro = s.centro?.testo ? { ...s.centro, testo: s.centro.testo + testoSotto } : { ...(s.centro ?? this.nuovoParagrafo('')), tipo: r.centro?.tipo ?? 'testo', testo: testoSotto };
         const corpo = d.corpo.slice();
         corpo.splice(i - 1, 2, { ...s, centro, spazioDopo: r.spazioDopo });
         return [{ ...d, corpo }, s.id];

@@ -3,9 +3,10 @@
 // codice) e, per ogni lettera, il punto del markdown da cui viene. Serve alla ricerca: si cerca
 // in quello che si vede e si sostituisce nel file al posto giusto.
 // Le regole sono le stesse con cui la vista Testo mostra il paragrafo: note [^…], citazioni [@…],
-// immagini e indirizzi restano scritti com'è (si vedono anche nel foglio).
+// immagini in mezzo a una frase e indirizzi restano scritti com'è (si vedono anche nel foglio).
 
 import { leggiBlocco } from './blocchi';
+import { partiImmagine } from './immagine';
 
 export interface Visibile {
   testo: string;
@@ -83,7 +84,9 @@ export function testoVisibile(md: string, tipo: string): Visibile {
     return out;
   }
   if (tipo !== 'testo' && tipo !== 'immagine' && tipo !== 'elenco' && tipo !== 'citazione') return identico(md);
-  return inLinea(md, 0, md.length);
+  // Un'immagine si vede come figura: di scritto c'è la didascalia.
+  const im = tipo === 'immagine' ? partiImmagine(md) : null;
+  return im ? inLinea(md, im.da, im.a) : inLinea(md, 0, md.length);
 }
 
 function identico(t: string, base = 0): Visibile {

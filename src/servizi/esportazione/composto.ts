@@ -7,9 +7,9 @@
 import type { Documento } from '../../nucleo/modello';
 import { livelloTitolo } from '../../nucleo/modello';
 import { numeraStruttura, testoTitolo } from '../../nucleo/calcoli';
-import { leggiNote, statoNote } from '../../motori/traduttore-md';
+import { leggiNote, partiImmagine, statoNote } from '../../motori/traduttore-md';
 import { citazioneComposta, leggiFonti, ordinaBibliografia, trovaCitazioni, voceBibliografia, type Fonte } from '../../motori/bibliografia';
-import { leggiBlocchi, leggiRiga, type Blocco, type Pezzo, type Segni } from './markdown';
+import { leggiBlocchi, leggiRiga, sicuro, testoPezzi, type Blocco, type Pezzo, type Segni } from './markdown';
 import { leggiDati, type Impostazioni } from './impostazioni';
 
 export interface VoceIndice {
@@ -65,10 +65,17 @@ export function componi(d: Documento, imp: Impostazioni, nomeFile?: string): Doc
       c.voci.forEach((v) => citati.add(v.codice));
       return { t: 'citazione', testo: r.testo, mancante: r.mancanti.length > 0 };
     },
-    figura(src, alt, titolo) {
+    figura(src, didascalia, titolo) {
       figure++;
-      return { b: 'figura', src, alt, didascalia: alt || titolo || '', numero: imp.figure ? figure : 0 };
+      const scritta: Pezzo[] = didascalia.length || !titolo ? didascalia : [{ t: 'testo', testo: titolo }];
+      return { b: 'figura', src, alt: testoPezzi(scritta), didascalia: scritta, numero: imp.figure ? figure : 0 };
     },
+  };
+  /** Un paragrafo che è un'immagine: la didascalia tiene la sua formattazione, le note e le citazioni. */
+  const figuraDa = (md: string): Blocco[] => {
+    const p = partiImmagine(md);
+    const src = p && sicuro(p.src);
+    return src ? [segni.figura!(src, p.didascalia.trim() ? leggiRiga(p.didascalia, segni) : [], p.titolo)] : leggiBlocchi(md, segni);
   };
 
   const { titoli: numeriTitoli } = numeraStruttura(d.corpo);
@@ -88,7 +95,7 @@ export function componi(d: Documento, imp: Impostazioni, nomeFile?: string): Doc
     } else if (e.centro && e.centro.testo.trim()) {
       paragrafi++;
       // Il codice del paragrafo resta come ancora: i rimandi [Figura 1](#p20) portano lì.
-      const blocchi = leggiBlocchi(e.centro.testo, segni);
+      const blocchi = e.centro.tipo === 'immagine' ? figuraDa(e.centro.testo) : leggiBlocchi(e.centro.testo, segni);
       if (blocchi.length) blocchi[0].ancora = e.centro.id;
       corpo.push(...blocchi);
     }

@@ -37,14 +37,14 @@ export type Blocco =
   /** numerica: colonna di soli numeri, da allineare a destra. */
   | { b: 'tabella'; colonne: { allinea: Allineamento | null; numerica: boolean }[]; testa: Pezzo[][] | null; righe: Pezzo[][][]; ancora?: string }
   /** numero 0 = figura senza «Figura n.». */
-  | { b: 'figura'; src: string; alt: string; didascalia: string; numero: number; ancora?: string };
+  | { b: 'figura'; src: string; alt: string; didascalia: Pezzo[]; numero: number; ancora?: string };
 
 /** Come si scrivono i pezzi speciali: una nota (dal codice), una citazione e una figura. */
 export interface Segni {
   nota(etichetta: string): Pezzo | null;
   citazione(md: string): Pezzo;
   /** Immagine da sola nel suo paragrafo: indirizzo e testi, già controllati. */
-  figura?(src: string, alt: string, titolo: string | null): Blocco;
+  figura?(src: string, didascalia: Pezzo[], titolo: string | null): Blocco;
 }
 
 const INIZIO = '\uE000';
@@ -104,7 +104,7 @@ function grezzo(t: string, ctx: Ctx): string {
   return t.replace(new RegExp(INIZIO + '(\\d+)' + FINE, 'g'), (_, n) => ctx.grezzi[Number(n)] ?? '');
 }
 
-function sicuro(url: string): string | null {
+export function sicuro(url: string): string | null {
   const u = url.trim();
   if (/^(javascript|vbscript|data:text)/i.test(u)) return null;
   return u;
@@ -135,7 +135,7 @@ function inLinea(n: PhrasingContent, ctx: Ctx): Pezzo[] {
     }
     case 'image': {
       const s = sicuro(n.url);
-      return s ? [{ t: 'immagine', src: s, alt: n.alt ?? '' }] : [];
+      return s ? [{ t: 'immagine', src: s, alt: testoPezzi(testo(n.alt ?? '', ctx)) }] : [];
     }
     case 'html':
       return /^<br\s*\/?>$/i.test(n.value) ? [{ t: 'acapo' }] : [];
@@ -154,7 +154,7 @@ function blocco(n: RootContent | Nodes, ctx: Ctx): Blocco[] {
       const f = n.children.filter((c) => !(c.type === 'text' && !c.value.trim()));
       if (f.length === 1 && f[0].type === 'image') {
         const s = sicuro(f[0].url);
-        if (s && ctx.segni.figura) return [ctx.segni.figura(s, f[0].alt ?? '', f[0].title ?? null)];
+        if (s && ctx.segni.figura) return [ctx.segni.figura(s, testo(f[0].alt ?? '', ctx), f[0].title ?? null)];
       }
       return [{ b: 'paragrafo', pezzi: frase(n.children, ctx) }];
     }

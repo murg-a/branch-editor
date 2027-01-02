@@ -6,7 +6,7 @@
 
 import type { Comando } from '../../nucleo/comandi';
 import { haAlternative, paragrafiRiga, type Documento, type Elemento, type Id, type Paragrafo } from '../../nucleo/modello';
-import { leggiNote, richiami, scriviNote, statoNote, testoVisibile, type Nota } from '../../motori/traduttore-md';
+import { leggiNote, partiImmagine, richiami, scriviNote, statoNote, testoVisibile, type Nota } from '../../motori/traduttore-md';
 import { citazioneComposta, codiciCitati, leggiFonti, scriviFonti, trovaCitazioni, type Fonte } from '../../motori/bibliografia';
 import { comuni } from './differenze';
 
@@ -20,11 +20,18 @@ export interface Tratto {
   tipo?: 'nota' | 'segno';
 }
 
+/** Un'immagine: la stessa, quella di allora o quella di adesso. */
+export interface Figura {
+  come: Tratto['come'];
+  src: string;
+}
+
 /** Un paragrafo di allora (alternativa o In attesa) buttato via, o cambiato dopo. */
 export interface Persa {
   paragrafo: Paragrafo;
   cambiata: boolean;
   tratti: Tratto[];
+  figure: Figura[];
 }
 
 export interface VoceConfronto {
@@ -32,6 +39,8 @@ export interface VoceConfronto {
   stato: 'uguale' | 'cambiato' | 'tolto' | 'nuovo';
   vecchio: Elemento | null;
   nuovo: Elemento | null;
+  /** Le immagini (se allora o adesso il paragrafo è un'immagine): i tratti sono la didascalia. */
+  figure: Figura[];
   tratti: Tratto[];
   /** Stesso testo, in un altro punto del documento: allora qui (tolto) o adesso qui (nuovo). */
   spostato: boolean;
@@ -60,6 +69,12 @@ export interface Confronto {
 export const testoDi = (e: Elemento): string => (e.tipo === 'titolo' ? e.testo : (e.centro?.testo ?? ''));
 const tipoDi = (e: Elemento): string => (e.tipo === 'titolo' ? 'titolo' : (e.centro?.tipo ?? 'testo'));
 const chiave = (e: Elemento): string => (testoDi(e).trim() === '' ? '' : (e.tipo === 'titolo' ? 't ' : 'p ') + testoDi(e).trim());
+
+const srcDi = (p: { tipo: string; testo: string } | null | undefined): string | null => (p?.tipo === 'immagine' ? (partiImmagine(p.testo)?.src ?? null) : null);
+function figure(allora: string | null, adesso: string | null): Figura[] {
+  if (allora !== null && allora === adesso) return [{ come: 'uguale', src: allora }];
+  return [...(allora !== null ? [{ come: 'tolto' as const, src: allora }] : []), ...(adesso !== null ? [{ come: 'aggiunto' as const, src: adesso }] : [])];
+}
 
 // ---------------------------------------------------------------------------
 // Dal markdown alle parole
@@ -307,7 +322,7 @@ export function confronta(allora: Documento, adesso: Documento): Confronto {
       .filter((p) => !ceAncora(p.testo.trim()))
       .map((p) => {
         const ora = conCodice.get(p.id);
-        return { paragrafo: p, cambiata: !!ora, tratti: ora ? confrontaParole(parole(p.testo, p.tipo, ca), parole(ora.testo, ora.tipo, cb)) : tuttoCome('tolto', p.testo, p.tipo, ca) };
+        return { paragrafo: p, cambiata: !!ora, figure: figure(srcDi(p), ora ? srcDi(ora) : null), tratti: ora ? confrontaParole(parole(p.testo, p.tipo, ca), parole(ora.testo, ora.tipo, cb)) : tuttoCome('tolto', p.testo, p.tipo, ca) };
       });
 
   const voci: VoceConfronto[] = [];
@@ -328,6 +343,7 @@ export function confronta(allora: Documento, adesso: Documento): Confronto {
       stato,
       vecchio: x,
       nuovo: y,
+      figure: figure(x?.tipo === 'riga' ? srcDi(x.centro) : null, y?.tipo === 'riga' ? srcDi(y.centro) : null),
       tratti,
       spostato: false,
       perso,
@@ -357,7 +373,7 @@ export function confronta(allora: Documento, adesso: Documento): Confronto {
 
   // Righe vuote venute o sparite: non sono una modifica da mostrare.
   const conRami = (e: Elemento | null) => e?.tipo === 'riga' && haAlternative(e);
-  const mostrate = voci.filter((v) => v.tratti.length || v.alternativePerse.length || v.alternativeNuove || (v.stato === 'uguale' && conRami(v.nuovo)));
+  const mostrate = voci.filter((v) => v.tratti.length || v.figure.length || v.alternativePerse.length || v.alternativeNuove || (v.stato === 'uguale' && conRami(v.nuovo)));
   const attesaPersa = gettati(allora.attesa);
   const note = confrontaNote(leggiNote(allora), leggiNote(adesso), ca, cb);
   const intestazione = (allora.intestazione?.testo.trim() ?? '') !== (adesso.intestazione?.testo.trim() ?? '');

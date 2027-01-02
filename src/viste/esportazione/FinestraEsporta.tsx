@@ -10,6 +10,8 @@ import type { Documento } from '../../nucleo/modello';
 import { CSS_CARATTERI } from '../../motori/temi/caratteri';
 import { scegliDoveEsportare, scriviEsportato } from '../../servizi/archivio';
 import { creaFile, FORMATI, STILI, predefinite, leggiDati, leggiImpostazioni, paginaDaEsportare, scriviDato, scriviImpostazioni, type DatiDocumento, type Formato, type Impostazioni } from '../../servizi/esportazione';
+import { immaginiDelDocumento } from '../../motori/traduttore-md';
+import * as immagini from '../../servizi/immagini';
 import { impaginatore } from './impaginatore';
 import './esportazione.css';
 
@@ -76,7 +78,27 @@ export function FinestraEsporta(p: PropsEsporta) {
   useEffect(() => setBozza(dati), [dati]);
   useEffect(() => chiudi.current?.focus(), []);
 
-  const pagina = useMemo(() => paginaDaEsportare(doc, imp, p.nomeFile), [doc, imp, p.nomeFile]);
+  // Le immagini accanto al documento: si impagina quando sono arrivate tutte (o si sa che mancano).
+  const [pronte, setPronte] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    const guarda = () => immagini.pronte(immaginiDelDocumento(p.nucleo.leggi())).then(() => vivo && setPronte((n) => n + 1));
+    void guarda();
+    const smetti = immagini.ascolta(guarda);
+    return () => {
+      vivo = false;
+      smetti();
+    };
+  }, [p.nucleo]);
+  const pagina = useMemo(
+    () =>
+      paginaDaEsportare(doc, imp, p.nomeFile, (src) => {
+        const s = immagini.stato(src);
+        return s.come === 'pronta' ? s.url : null;
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [doc, imp, p.nomeFile, pronte],
+  );
 
   // Si rifà l'anteprima poco dopo l'ultima scelta (impaginare un testo lungo chiede tempo).
   const ultima = useRef('');
@@ -85,6 +107,7 @@ export function FinestraEsporta(p: PropsEsporta) {
   const attese = useRef<(() => void)[]>([]);
   const pagineAPosto = () => attese.current.splice(0).forEach((f) => f());
   useEffect(() => {
+    if (!pronte) return;
     const scrivania = getComputedStyle(document.documentElement).getPropertyValue('--scrivania').trim() || '#e4e5e7';
     const html = paginaIframe(pagina.corpo, pagina.css, pagina.titolo, pagina.lingua, scrivania);
     // Salvare le scelte nel file cambia il documento ma non le pagine: niente da rifare.
@@ -98,7 +121,7 @@ export function FinestraEsporta(p: PropsEsporta) {
       riquadro.current.srcdoc = html;
     }, 250);
     return () => clearTimeout(t);
-  }, [pagina]);
+  }, [pagina, !pronte]);
 
   // Mentre impagina: quante pagine sono pronte.
   useEffect(() => {
@@ -191,7 +214,7 @@ export function FinestraEsporta(p: PropsEsporta) {
       if (!dove) return;
       // L'indice nasce con i numeri di pagina dell'anteprima: si aspetta che sia pronta.
       if (imp.indice && (impaginando.current || inCorso)) await new Promise<void>((ok) => attese.current.push(ok));
-      const { dati: byte, immaginiMancanti } = await creaFile(imp.formato, p.nucleo.leggi(), imp, p.nomeFile, pagineDeiTitoli());
+      const { dati: byte, immaginiMancanti } = await creaFile(imp.formato, p.nucleo.leggi(), imp, p.nomeFile, pagineDeiTitoli(), immagini.leggi);
       const r = await scriviEsportato(dove, nome, f, byte);
       ricordaScelte();
       setSalvato(
