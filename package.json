@@ -16,7 +16,8 @@
     "prova:ricerca": "node scripts/prova-ricerca.mjs",
     "prova:note": "node scripts/prova-note.mjs",
     "prova:fonti": "node scripts/prova-fonti.mjs",
-    "prova:esporta": "node scripts/prova-esporta.mjs"
+    "prova:esporta": "node scripts/prova-esporta.mjs",
+    "prova:cronologia": "node scripts/prova-cronologia.mjs"
   },
   "dependencies": {
     "@fontsource/eb-garamond": "^5.3.1",

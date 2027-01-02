@@ -3,16 +3,20 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Nucleo } from '../nucleo/comandi';
-import { documentoVuoto, type Id } from '../nucleo/modello';
+import { documentoVuoto, haAlternative, type Documento, type Id } from '../nucleo/modello';
 import { conteggiTronco, indiceCapitoli, titoloDocumento } from '../nucleo/calcoli';
 import { leggiMarkdown, scriviMarkdown, statoNote, testoVisibile } from '../motori/traduttore-md';
 import { NOMI_TEMI, TEMI, variabiliCSS, type Aspetto, type NomeTema } from '../motori/temi';
 import * as archivio from '../servizi/archivio';
 import * as riserva from '../servizi/riserva';
+import * as cronologia from '../servizi/cronologia';
 import { VistaTesto, type AzioneTesto, type ManigliaTesto } from '../viste/testo/VistaTesto';
 import { VistaMappa } from '../viste/mappa/VistaMappa';
 import { PannelloIndice } from '../viste/indice/PannelloIndice';
 import { PannelloNote } from '../viste/note/PannelloNote';
+import { PannelloCronologia } from '../viste/cronologia/PannelloCronologia';
+import { ConfrontoVersione } from '../viste/cronologia/ConfrontoVersione';
+import { qualeVersione } from '../viste/cronologia/date';
 import { SchedaFonti } from '../viste/fonti/SchedaFonti';
 import { FinestraEsporta } from '../viste/esportazione/FinestraEsporta';
 import { FORMATI, leggiImpostazioni } from '../servizi/esportazione';
@@ -30,6 +34,9 @@ import esempio from '../../test/esempi/01-esempio-specifica.md?raw';
 
 /** Con #prove nell'indirizzo si accendono le misure usate dalle prove automatiche. */
 const PROVE = typeof location !== 'undefined' && location.hash.includes('prove');
+
+/** Mentre si scrive, una versione nella Cronologia circa ogni dieci minuti. */
+const OGNI = 10 * 60 * 1000;
 
 type Stato = 'nuovo' | 'salvato' | 'scaricato' | 'modificato';
 
@@ -81,9 +88,16 @@ export function App() {
   // Pannello destro: scheda aperta (Fonti o Note), o chiuso; ricorda l'ultima scheda.
   const [destro, setDestro] = useState<SchedaDestra | null>(null);
   const ultimaDestra = useRef<SchedaDestra>('note');
-  if (destro) ultimaDestra.current = destro;
+  if (destro && destro !== 'cronologia') ultimaDestra.current = destro;
   const [fonteChiesta, setFonteChiesta] = useState<{ codice: string; giro: number } | null>(null);
   const [notaChiesta, setNotaChiesta] = useState<{ etichetta: string; scrivi: boolean; giro: number } | null>(null);
+  // Fase 2 · pezzo 6: Cronologia. La versione aperta al posto del foglio, e da quando si lavora.
+  const [passata, setPassata] = useState<cronologia.Versione | null>(null);
+  const passataRef = useRef(passata);
+  passataRef.current = passata;
+  const [giroVersioni, setGiroVersioni] = useState(0);
+  const seduta = useRef({ cominciata: false, ultimaVersione: 0, ultimaModifica: 0 });
+  const ogni = useRef(OGNI);
   const vistaRef = useRef(vista);
   vistaRef.current = vista;
 
@@ -123,6 +137,7 @@ export function App() {
           modificato.current = true;
           toccato.current = true;
           giro.current++;
+          primaDiCambiare(a.prima);
           setStato((s) => (s === 'nuovo' ? s : 'modificato'));
           pianifica();
         }
@@ -146,10 +161,45 @@ export function App() {
       .then(aggiornaRecenti);
   };
 
+  /**
+   * Conserva una versione nella Cronologia (se il testo è cambiato dall'ultima). Un documento
+   * vuoto non ne fa. Restituisce la versione, o null se non si è potuto.
+   */
+  const conserva = async (motivo: cronologia.Motivo, altro: { d?: Documento; quando?: number; nome?: string } = {}) => {
+    const d = altro.d ?? nucleo.leggi();
+    const p = postoRef.current;
+    const k = chiave.current;
+    const parole = conteggiTronco(d).parole;
+    if (!parole && !d.corpo.some((e) => e.tipo === 'riga' && haAlternative(e)) && !d.attesa.length) return null;
+    if (!altro.d) seduta.current = { ...seduta.current, cominciata: true, ultimaVersione: Date.now() };
+    const v = await cronologia.registra({ documento: k, testo: scriviMarkdown(d), parole, motivo, nome: altro.nome, quando: altro.quando ?? Date.now(), file: p ? { nome: p.nome, maniglia: p.maniglia } : undefined });
+    setGiroVersioni((g) => g + 1);
+    return v;
+  };
+
+  /**
+   * Alla prima modifica (o alla prima dopo una lunga pausa) si conserva com'era il testo prima:
+   * così ogni giorno di lavoro ha il suo punto di partenza, anche se non si era salvato.
+   */
+  function primaDiCambiare(prima: Documento) {
+    const s = seduta.current;
+    const adesso = Date.now();
+    if (!s.cominciata || adesso - s.ultimaModifica > ogni.current) {
+      const quando = s.cominciata ? s.ultimaModifica : adesso;
+      const k = chiave.current;
+      // Non durante la battuta: un attimo dopo.
+      setTimeout(() => chiave.current === k && conserva(s.cominciata ? 'automatica' : 'apertura', { d: prima, quando }), 50);
+      seduta.current = { cominciata: true, ultimaVersione: adesso, ultimaModifica: adesso };
+    } else s.ultimaModifica = adesso;
+  }
+
   /** Dopo una modifica: copia nel browser fra poco, e (se acceso) salvataggio sul file. */
   function pianifica() {
     clearTimeout(attesaCopia.current);
-    attesaCopia.current = window.setTimeout(() => scriviCopia(false), 800);
+    attesaCopia.current = window.setTimeout(() => {
+      scriviCopia(false);
+      if (Date.now() - seduta.current.ultimaVersione >= ogni.current) conserva('automatica');
+    }, 800);
     clearTimeout(attesaFile.current);
     if (prefRef.current.autosalva && postoRef.current?.maniglia) attesaFile.current = window.setTimeout(autosalva, 1500);
   }
@@ -182,6 +232,8 @@ export function App() {
     modificato.current = s === 'modificato';
     avvisatoFile.current = false;
     toccato.current = true;
+    seduta.current = { cominciata: false, ultimaVersione: 0, ultimaModifica: 0 };
+    setPassata(null);
     setVersione((v) => v + 1);
   };
 
@@ -205,7 +257,7 @@ export function App() {
       // La copia ha modifiche che il file non ha: la si lascia nei Recenti, non si sovrascrive.
       carica(testo, p);
       avvisa(`Nel browser c’è una copia di «${c.nome}» con modifiche non salvate: la trovi nei Recenti.`);
-    } else carica(testo, p, 'salvato', c?.chiave);
+    } else carica(testo, p, 'salvato', c?.chiave ?? (await cronologia.cercaPerFile(p.nome, p.maniglia)) ?? undefined);
     scriviCopia(true);
   };
 
@@ -233,7 +285,9 @@ export function App() {
   const salva = async (conNome: boolean) => {
     clearTimeout(attesaFile.current);
     const g = giro.current;
-    const testo = scriviMarkdown(nucleo.leggi());
+    const d = nucleo.leggi();
+    const quando = Date.now();
+    const testo = scriviMarkdown(d);
     const p0 = postoRef.current;
     const suggerito = p0?.nome ?? nomeFile(titoloDocumento(nucleo.leggi()));
     const r = conNome || !p0 ? await archivio.salvaConNome(testo, suggerito) : await archivio.salva(p0, testo);
@@ -246,13 +300,43 @@ export function App() {
       setStato(r.modo === 'diretto' ? 'salvato' : 'scaricato');
     }
     scriviCopia(g === giro.current);
+    seduta.current = { ...seduta.current, cominciata: true, ultimaVersione: quando };
+    conserva('salvata', { d, quando });
     if (r.modo === 'scaricato') avvisa(archivio.spiegaModo());
+  };
+
+  // ---- Cronologia
+  const apriPassata = (v: cronologia.Versione | null) => {
+    setPassata(v);
+    if (!v) return;
+    setConcentrazione(false);
+    if (ricerca) chiudiRicerca();
+    // Su uno schermo stretto l'elenco coprirebbe il confronto.
+    if (window.innerWidth < 1000) setDestro(null);
+  };
+  /** Chiude il confronto (Esc, ✕): si torna al testo di adesso, pronti a scrivere. */
+  const tornaAdesso = () => {
+    setPassata(null);
+    if (vistaRef.current === 'testo') requestAnimationFrame(() => (document.querySelector('.editor-branch') as HTMLElement | null)?.focus({ preventScroll: true }));
+  };
+  const ripristina = async (v: cronologia.Versione, documento: Documento) => {
+    // Prima si mette al sicuro com'è adesso: il ripristino non fa perdere niente.
+    const prima = await conserva('ripristino');
+    nucleo.chiudiPasso();
+    nucleo.esegui({ nome: 'RipristinaVersione', documento }, 'cronologia');
+    tornaAdesso();
+    avvisa(`Ripristinata la versione ${qualeVersione(v)}. ${prima ? 'Il testo di prima è nella Cronologia; ' : 'Per tornare al testo di prima: '}Ctrl+Z${prima ? ' lo rimette subito' : ''}.`);
+  };
+  const conservaConNome = async (nome: string) => {
+    const v = await conserva('nome', { nome });
+    avvisa(v ? `Conservata: «${nome}».` : nucleo.leggi().corpo.length ? 'Non c’è ancora testo da conservare, o il browser non lo permette.' : 'Il documento è vuoto.');
   };
 
   // All'avvio si riprende l'ultimo documento dalla copia del browser (se c'è).
   useEffect(() => {
     riserva.elenco().then((tutte) => {
       setRecenti(tutte);
+      if (tutte.length) cronologia.pulisci(tutte.map((x) => x.chiave));
       const c = tutte[0];
       if (!c || toccato.current || (PROVE && !location.hash.includes('riprendi'))) return;
       const p: archivio.Posto | null = c.maniglia || c.salvata ? { nome: c.nome, maniglia: c.maniglia } : null;
@@ -290,6 +374,8 @@ export function App() {
   // Le prove automatiche caricano documenti senza passare dal menu.
   if (PROVE) (window as any).__branchProva = { documento200: () => sostituisci(documentoDiProva(), null, 'nuovo'), esempio: () => carica(esempio, null), carica: (t: string) => carica(t, null), riprendi: () => riserva.elenco().then((t) => t[0] && apriRecente(t[0])) };
 
+  if (PROVE) (window as any).__branchCronologia = { ...cronologia, chiave: () => chiave.current, ogni: (ms: number) => (ogni.current = ms), aggiorna: () => setGiroVersioni((g) => g + 1) };
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
@@ -300,6 +386,7 @@ export function App() {
         e.preventDefault();
         return setEsporta({ subito: false });
       }
+      if (e.key === 'Escape' && passataRef.current && !comandi) return tornaAdesso();
       if (e.key === 'Escape' && concentrazione && !comandi) return setConcentrazione(false);
       // Esc fuori dal foglio (per esempio dopo «Tutti», quando il pulsante si spegne) chiude la ricerca.
       if (e.key === 'Escape' && ricerca && !comandi && !(e.target as HTMLElement)?.closest?.('.ProseMirror, textarea, .galleggiante:not(.ricerca)')) return chiudiRicerca();
@@ -326,6 +413,10 @@ export function App() {
       if (mod && e.altKey && !e.shiftKey && (t === 'b' || e.code === 'KeyB')) {
         e.preventDefault();
         return alternaDestro('fonti');
+      }
+      if (mod && e.altKey && !e.shiftKey && (t === 'h' || e.code === 'KeyH')) {
+        e.preventDefault();
+        return alternaDestro('cronologia');
       }
       if (mod && e.altKey && !e.shiftKey && (t === 's' || e.code === 'KeyS')) {
         e.preventDefault();
@@ -361,7 +452,9 @@ export function App() {
   /** Apre una scheda del pannello destro, o lo chiude se è già quella. Senza scheda: l'ultima. */
   function alternaDestro(scheda?: SchedaDestra) {
     setConcentrazione(false);
-    setDestro((d) => (scheda ? (d === scheda ? null : scheda) : d ? null : ultimaDestra.current));
+    // Chiudere la Cronologia, o passare a Fonti e Note, torna al testo di adesso.
+    setPassata(null);
+    setDestro((d) => (scheda ? (d === scheda ? null : scheda) : d && d !== 'cronologia' ? null : ultimaDestra.current));
   }
   /** Apre il pannello Fonti su una fonte (clic su una citazione nel foglio). */
   const apriFonte = useCallback((codice: string) => {
@@ -390,6 +483,7 @@ export function App() {
 
   function apriRicerca(sostituisci: boolean) {
     setConcentrazione(false);
+    setPassata(null);
     // Una parola selezionata nel foglio diventa la parola da cercare.
     const sel = window.getSelection()?.toString() ?? '';
     const dalFoglio = !!(document.activeElement as HTMLElement | null)?.closest?.('.ProseMirror');
@@ -420,6 +514,7 @@ export function App() {
 
   function cambiaVista(v: Vista) {
     if (v !== 'testo') setConcentrazione(false);
+    setPassata(null);
     setVista(v);
   }
   function alternaIndice() {
@@ -442,6 +537,7 @@ export function App() {
   }
   /** Dall'Indice (o da Ctrl+K): va a un titolo. */
   const vai = (id: Id) => {
+    setPassata(null);
     if (vista === 'testo') {
       maniglia.current?.vai(id);
       // Su uno schermo stretto l'indice copre il testo: si chiude.
@@ -505,7 +601,7 @@ export function App() {
     '-',
     { etichetta: 'Esporta…', scorciatoia: 'Ctrl+Maiusc+E', azione: () => setEsporta({ subito: false }) },
     ...(esportatoIn ? [{ etichetta: `Esporta di nuovo in ${esportatoIn}`, nota: 'con le stesse scelte', azione: () => setEsporta({ subito: true }) }] : []),
-    { etichetta: 'Cronologia delle versioni', arriva: 'fase 2' },
+    { etichetta: 'Cronologia delle versioni', scorciatoia: 'Ctrl+Alt+H', azione: () => destro !== 'cronologia' && alternaDestro('cronologia') },
     '-',
     { etichetta: 'Apri il documento d’esempio', azione: apriEsempio },
   ];
@@ -524,7 +620,7 @@ export function App() {
     add(D, { nome: 'Salvataggio automatico', acceso: pref.autosalva, fa: () => (voci.find((x) => x !== '-' && 'etichetta' in x && x.etichetta === 'Salvataggio automatico') as VoceMenu).azione!(), parole: 'autosalva' });
     add(D, { nome: 'Esporta…', tasti: 'Ctrl+Maiusc+E', fa: () => setEsporta({ subito: false }), parole: 'pdf stampa docx odt word' });
     if (esportatoIn) add(D, { id: 'Documento:Esporta di nuovo', nome: `Esporta di nuovo in ${esportatoIn}`, fa: () => setEsporta({ subito: true }), parole: 'pdf word odt stampa ripeti' });
-    add(D, { nome: 'Cronologia delle versioni', arriva: 'fase 2', parole: 'storia versioni' });
+    add(D, { nome: 'Cronologia delle versioni', tasti: 'Ctrl+Alt+H', acceso: destro === 'cronologia', fa: () => alternaDestro('cronologia'), parole: 'storia versioni passate ripristina recupera differenze' });
     add(D, { nome: 'Cerca nel documento', tasti: 'Ctrl+F', fa: () => apriRicerca(false), parole: 'trova parola' });
     add(D, { nome: 'Cerca e sostituisci', tasti: 'Ctrl+H', fa: () => apriRicerca(true), parole: 'trova cambia rimpiazza' });
     add(D, { nome: 'Apri il documento d’esempio', fa: apriEsempio });
@@ -595,14 +691,19 @@ export function App() {
     <div className={`app vista-${vista}${scrivendo ? ' scrivendo' : ''}${pref.struttura ? ' struttura' : ''}${pref.mono ? ' mono' : ''}${concentrazione ? ' concentrazione' : ''}`}>
       <Testata titolo={titolo} stato={parolaStato} spiegaStato={spiegaStato} voci={voci} />
       <main className={'area' + (indice ? ' con-indice' : '') + (ricerca ? ' con-ricerca' : '') + (destro ? ' con-note' : '')}>
-        <div className="scorrimento">
+        <div className="scorrimento" inert={!!passata}>
           {vista === 'testo' ? <VistaTesto key={versione} nucleo={nucleo} avvisa={avvisa} misura={misura} piegati={piegati} pieghe={pieghe} titoloQui={setAttuale} maniglia={maniglia} apriNota={apriNota} apriFonte={apriFonte} /> : <VistaMappa key={versione} nucleo={nucleo} avvisa={avvisa} stato={statoMappa} cambia={cambiaMappa} cerca={ricerca && statoRicerca.testo ? trovatiMappa : null} />}
         </div>
         <div className="sfumatura" aria-hidden="true" />
+        {passata && (
+          <ConfrontoVersione nucleo={nucleo} versione={passata} avvisa={avvisa} chiudi={tornaAdesso} elenco={() => setDestro('cronologia')} ripristina={(d) => ripristina(passata, d)} />
+        )}
         {PROVE && vista === 'mappa' && <MisuraFps />}
         {destro && (
-          <PannelloDestro scheda={destro} cambia={setDestro} chiudi={() => setDestro(null)}>
-            {destro === 'note' ? (
+          <PannelloDestro scheda={destro} cambia={setDestro} chiudi={() => alternaDestro(destro)}>
+            {destro === 'cronologia' ? (
+              <PannelloCronologia documento={chiave.current} giro={giroVersioni} parole={conteggi.parole} aperta={passata?.id ?? null} apri={apriPassata} conservaConNome={conservaConNome} />
+            ) : destro === 'note' ? (
               <PannelloNote key={versione} nucleo={nucleo} avvisa={avvisa} apri={notaChiesta} vaiAlRichiamo={vaiAlRichiamo} />
             ) : (
               <SchedaFonti
@@ -672,7 +773,7 @@ export function App() {
         cambiaMappa={cambiaMappa}
         indice={indice}
         cambiaIndice={alternaIndice}
-        note={!!destro}
+        note={!!destro && destro !== 'cronologia'}
         cambiaNote={() => alternaDestro()}
         struttura={pref.struttura}
         cambiaStruttura={alternaStruttura}
